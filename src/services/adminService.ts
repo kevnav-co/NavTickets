@@ -1,5 +1,8 @@
 import { ALLOWED_COMPANY_IMAGE_TYPES, extensionForImageType, isAllowedImageType } from '../utils/storagePath';
 import { supabase } from './supabase';
+import type { Database } from '../../supabase/types';
+
+type UserUpdate = Database['public']['Tables']['users']['Update'];
 import { CompanyConfig } from '../types/company';
 import { User } from '../types';
 
@@ -51,13 +54,13 @@ function normalizeUser(row: any): User {
 
 // ─── Companies ───
 export async function listCompanies(): Promise<CompanyConfig[]> {
-  const { data, error } = await (supabase as any).from('companies').select('*').order('name');
+  const { data, error } = await supabase.from('companies').select('*').order('name');
   if (error) throw new Error(error.message);
   return (data || []).map(normalizeCompany);
 }
 
 export async function getCompany(companyId: string): Promise<CompanyConfig | null> {
-  const { data, error } = await (supabase as any).from('companies').select('*').eq('id', companyId).single();
+  const { data, error } = await supabase.from('companies').select('*').eq('id', companyId).single();
   if (error) return null;
   return normalizeCompany(data);
 }
@@ -106,26 +109,8 @@ export async function bootstrapCompany(
   return result;
 }
 
-export async function createCompany(company: Omit<CompanyConfig, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }): Promise<string> {
-  const now = new Date().toISOString();
-  const payload = {
-    ...toSnakeCase(company),
-    created_at: now,
-    updated_at: now,
-  };
-  if (company.id) {
-    // Insert with explicit ID (Supabase allows inserting with primary key)
-    const { error } = await (supabase as any).from('companies').insert({ ...payload, id: company.id });
-    if (error) throw new Error(error.message);
-    return company.id;
-  }
-  const { data: inserted, error } = await (supabase as any).from('companies').insert(payload).select('id').single();
-  if (error) throw new Error(error.message);
-  return inserted.id;
-}
-
 export async function updateCompany(companyId: string, data: Partial<Omit<CompanyConfig, 'id'>>): Promise<void> {
-  const { error } = await (supabase as any).from('companies').update({
+  const { error } = await supabase.from('companies').update({
     ...toSnakeCase(data),
     updated_at: new Date().toISOString(),
   }).eq('id', companyId);
@@ -152,7 +137,7 @@ export interface CompanyOverview {
 export type CompanyWithStats = CompanyConfig & { overview?: CompanyOverview; userCount?: number; lastActivityAt?: string };
 
 export async function getCompanyOverview(): Promise<CompanyOverview[]> {
-  const { data, error } = await (supabase as any).rpc('admin_company_overview');
+  const { data, error } = await supabase.rpc('admin_company_overview');
   if (error) throw new Error(error.message);
   return (data || []).map((r: any) => ({
     companyId: r.company_id,
@@ -186,16 +171,16 @@ export async function listCompaniesWithStats(): Promise<CompanyWithStats[]> {
 }
 
 export async function getOrdersByMonth(months = 6): Promise<{ month: string; total: number }[]> {
-  const { data, error } = await (supabase as any).rpc('admin_orders_by_month', { p_months: months });
+  const { data, error } = await supabase.rpc('admin_orders_by_month', { p_months: months });
   if (error) throw new Error(error.message);
   return (data || []).map((r: any) => ({ month: r.month, total: r.total ?? 0 }));
 }
 
 export async function setCompanyStatus(companyId: string, status: 'active' | 'suspended', reason?: string): Promise<void> {
-  const { error } = await (supabase as any).rpc('admin_set_company_status', {
+  const { error } = await supabase.rpc('admin_set_company_status', {
     p_company: companyId,
     p_status: status,
-    p_reason: reason?.trim() || null,
+    p_reason: reason?.trim() || undefined,
   });
   if (error) throw new Error(error.message);
 }
@@ -235,7 +220,7 @@ export interface AuditEntry {
 }
 
 export async function listAuditLog(limit = 100): Promise<AuditEntry[]> {
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .from('admin_audit_log')
     .select('id, created_at, actor_name, action, company_id, company_name, details')
     .order('created_at', { ascending: false })
@@ -268,7 +253,7 @@ export async function uploadCompanyImage(file: File, companyId: string, type: 'l
 
 // ─── Cross‑Company Users ───
 export async function listUsersByCompany(companyId: string): Promise<User[]> {
-  const { data, error } = await (supabase as any).from('users').select('*').eq('company_id', companyId).order('name');
+  const { data, error } = await supabase.from('users').select('*').eq('company_id', companyId).order('name');
   if (error) throw new Error(error.message);
   return (data || []).map(normalizeUser);
 }
@@ -299,7 +284,8 @@ export async function adminUpdateUser(userId: string, data: Partial<Record<strin
   if (password) {
     console.warn('[adminUpdateUser] `password` ignorado: usar adminUpdateUserPassword');
   }
-  const { error } = await (supabase as any).from('users').update(toSnakeCase(rest)).eq('id', userId);
+  // toSnakeCase devuelve un objeto genérico: los campos son los de la fila de users.
+  const { error } = await supabase.from('users').update(toSnakeCase(rest) as UserUpdate).eq('id', userId);
   if (error) throw new Error(error.message);
 }
 
@@ -322,6 +308,6 @@ export async function adminUpdateUserPassword(userId: string, newPassword: strin
 }
 
 export async function adminDeleteUser(userId: string): Promise<void> {
-  const { error } = await (supabase as any).from('users').delete().eq('id', userId);
+  const { error } = await supabase.from('users').delete().eq('id', userId);
   if (error) throw new Error(error.message);
 }

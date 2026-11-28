@@ -108,7 +108,7 @@ function useUserProfile(authUserId: string | null, profileVersion: number): { pr
             // la RLS corta el acceso de todos modos.
             if (mapped) {
               try {
-                const { data: status } = await (supabase as any).rpc('my_company_status');
+                const { data: status } = await supabase.rpc('my_company_status');
                 mapped.companySuspended = status === 'suspended';
               } catch {
                 mapped.companySuspended = false;
