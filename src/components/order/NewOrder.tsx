@@ -13,6 +13,7 @@ import ClientSearchModal from '../shared/ClientSearchModal';
 import AvailabilityModal from './AvailabilityModal';
 import PERMISSIONS, { hasPermission } from '../../permissions';
 import StorageImage from '../ui/StorageImage';
+import { notify } from '../../utils/notify';
 
 const today = new Date().toISOString().split('T')[0];
 
@@ -59,7 +60,7 @@ const NewOrder: React.FC = () => {
   const toggleListening = () => {
     if (isListening) { recognitionRef.current?.stop(); return; }
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRecognition) return alert("Navegador no soportado");
+    if (!SpeechRecognition) return notify.error("Navegador no soportado");
     const recognition = new SpeechRecognition();
     recognition.lang = 'es-ES';
     recognition.onstart = () => setIsListening(true);

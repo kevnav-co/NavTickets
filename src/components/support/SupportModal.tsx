@@ -11,6 +11,7 @@ import { useCollection } from '../../hooks/useCollection';
 import { SupportTicket, SupportMessage, SupportTicketStatus } from '../../types';
 import ChatThread from './ChatThread';
 import { formatDateTime } from '../../utils/chat';
+import { notify } from '../../utils/notify';
 
 interface SupportModalProps {
   isOpen: boolean;
@@ -76,7 +77,7 @@ const SupportModal: React.FC<SupportModalProps> = ({ isOpen, onClose }) => {
       setSubject(''); setMessage('');
       setView('detail');
     } catch (e) {
-      alert('No se pudo enviar la consulta: ' + (e instanceof Error ? e.message : String(e)));
+      notify.error('No se pudo enviar la consulta: ' + (e instanceof Error ? e.message : String(e)));
     } finally {
       setBusy(false);
     }
@@ -96,7 +97,7 @@ const SupportModal: React.FC<SupportModalProps> = ({ isOpen, onClose }) => {
       });
       setReply('');
     } catch (e) {
-      alert('No se pudo enviar el mensaje: ' + (e instanceof Error ? e.message : String(e)));
+      notify.error('No se pudo enviar el mensaje: ' + (e instanceof Error ? e.message : String(e)));
     } finally {
       setBusy(false);
     }

@@ -6,6 +6,7 @@ import { OrderStatus } from '../../types';
 import { getWarrantyInfo } from '../../utils/warranty';
 import { exportCsv } from '../../utils/csv';
 import { exportReportPdf } from '../../utils/reportPdf';
+import { notify } from '../../utils/notify';
 
 type ReportView = 'orders' | 'warranties' | 'maintenance';
 
@@ -114,7 +115,7 @@ const Reports: React.FC = () => {
       }
     } catch (err) {
       console.error('Error exportando informe:', err);
-      alert('No se pudo generar el archivo.');
+      notify.error('No se pudo generar el archivo.');
     } finally {
       setBusy(null);
     }

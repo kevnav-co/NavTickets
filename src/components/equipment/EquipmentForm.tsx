@@ -18,6 +18,7 @@ import ClientSearchModal from '../shared/ClientSearchModal';
 import { useFileHandler } from '../../hooks/useFileHandler';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
 import StorageImage from '../ui/StorageImage';
+import { notify } from '../../utils/notify';
 
 const createInitialFormData = (): Partial<Equipment> => ({
   id: crypto.randomUUID(),
@@ -149,7 +150,7 @@ const EquipmentForm: React.FC = () => {
         const imageFile = new File([compressedBlob], file.name, { type: compressedBlob.type, lastModified: Date.now() });
         await handleUpload([imageFile], 'imageUrl', false);
       } catch (err) { 
-        alert("Error al procesar la imagen"); 
+        notify.error("Error al procesar la imagen"); 
         console.error(err);
       }
     }
@@ -159,7 +160,7 @@ const EquipmentForm: React.FC = () => {
   const toggleListening = () => {
     if (isListening) { recognitionRef.current?.stop(); return; }
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) return alert("Dictado no soportado");
+    if (!SR) return notify.error("Dictado no soportado");
     const r = new SR(); r.lang = 'es-ES'; r.continuous = false; r.interimResults = false;
     r.onstart = () => setIsListening(true);
     r.onresult = (e: any) => setFormData(p => ({ ...p, description: (p.description || '') + e.results[0][0].transcript }));
@@ -176,7 +177,7 @@ const EquipmentForm: React.FC = () => {
 
     const permissionNeeded = isEditMode ? PERMISSIONS.UPDATE_EQUIPMENT : PERMISSIONS.CREATE_EQUIPMENT;
     if (!currentUser || !hasPermission(currentUser.role, permissionNeeded)) {
-        alert('No tienes permiso para realizar esta acción.');
+        notify.error('No tienes permiso para realizar esta acción.');
         return;
     }
 
@@ -191,7 +192,7 @@ const EquipmentForm: React.FC = () => {
 
         if (isEditMode && id) {
             await updateValidated('equipment', id, dataToSave, EquipmentSchema);
-            alert('Máquina actualizada con éxito');
+            notify.success('Máquina actualizada con éxito');
             window.localStorage.removeItem(localStorageKey);
             const returnTo = (location.state as any)?.returnTo;
             if (returnTo) {
@@ -201,19 +202,19 @@ const EquipmentForm: React.FC = () => {
             }
         } else {
             if (!currentUser?.companyId) {
-                alert('No se pudo determinar la empresa del usuario.');
+                notify.error('No se pudo determinar la empresa del usuario.');
                 return;
             }
             // OJO RLS: addItem NO inyecta companyId; el INSERT exige
             // company_id = current_company_id(), así que va en el payload.
             await addValidated('equipment', { ...dataToSave, id: formData.id, companyId: currentUser.companyId }, EquipmentSchema);
-            alert('Máquina registrada con éxito');
+            notify.success('Máquina registrada con éxito');
             window.localStorage.removeItem(localStorageKey);
             navigate('/equipment');
         }
     } catch (error) {
         console.error("Error saving equipment:", error);
-        alert("No se pudo guardar la máquina.");
+        notify.error("No se pudo guardar la máquina.");
     } finally {
         setIsSubmitting(false);
     }

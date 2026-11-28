@@ -8,6 +8,7 @@ import {
   Mic, Pencil, Wrench, ChevronRight, Cog
 } from 'lucide-react';
 import StorageImage from '../ui/StorageImage';
+import { notify } from '../../utils/notify';
 
 interface OrderWarrantyViewProps {
   order: ServiceOrder;
@@ -93,7 +94,7 @@ const OrderWarrantyView: React.FC<OrderWarrantyViewProps> = (
       return;
     }
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRecognition) return alert("Reconocimiento de voz no soportado.");
+    if (!SpeechRecognition) return notify.error("Reconocimiento de voz no soportado.");
 
     const recognition = new SpeechRecognition();
     recognition.lang = 'es-ES';

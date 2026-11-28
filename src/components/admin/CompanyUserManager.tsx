@@ -9,6 +9,7 @@ import {
 import { User } from '../../types';
 import { CompanyConfig } from '../../types/company';
 import * as adminService from '../../services/adminService';
+import { notify } from '../../utils/notify';
 
 interface CompanyUserManagerProps {
   companyId: string;
@@ -63,11 +64,11 @@ const CompanyUserManager: React.FC<CompanyUserManagerProps> = ({ companyId, onBa
 
   const handleCreateUser = async () => {
     if (!formData.name.trim() || !formData.username.trim() || !formData.password.trim()) {
-      alert('Nombre, usuario y contraseña son obligatorios.');
+      notify.error('Nombre, usuario y contraseña son obligatorios.');
       return;
     }
     if (formData.password.length < 6) {
-      alert('La contraseña debe tener al menos 6 caracteres.');
+      notify.error('La contraseña debe tener al menos 6 caracteres.');
       return;
     }
     setSaving(true);
@@ -81,7 +82,7 @@ const CompanyUserManager: React.FC<CompanyUserManagerProps> = ({ companyId, onBa
       setFormData({ name: '', username: '', email: '', password: '', role: 'technician' });
     } catch (err) {
       console.error('[AdminUsers] Error creating user:', err);
-      alert('Error al crear usuario.');
+      notify.error('Error al crear usuario.');
     } finally {
       setSaving(false);
     }
@@ -103,7 +104,7 @@ const CompanyUserManager: React.FC<CompanyUserManagerProps> = ({ companyId, onBa
       setFormData({ name: '', username: '', email: '', password: '', role: 'technician' });
     } catch (err) {
       console.error('[AdminUsers] Error updating user:', err);
-      alert('Error al actualizar usuario.');
+      notify.error('Error al actualizar usuario.');
     } finally {
       setSaving(false);
     }
@@ -116,7 +117,7 @@ const CompanyUserManager: React.FC<CompanyUserManagerProps> = ({ companyId, onBa
       setUsers(prev => prev.filter(u => u.id !== userId));
     } catch (err) {
       console.error('[AdminUsers] Error deleting user:', err);
-      alert('Error al eliminar usuario.');
+      notify.error('Error al eliminar usuario.');
     }
   };
 

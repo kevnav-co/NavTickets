@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { Palette, X } from 'lucide-react';
 import { CompanyTheme } from '../../../types/company';
 import InfoTip from '../../ui/InfoTip';
+import { notify } from '../../../utils/notify';
 
 interface ThemeSectionProps {
   theme: CompanyTheme;
@@ -58,7 +59,7 @@ const ThemeSection: React.FC<ThemeSectionProps> = ({
             )}
             <button
               type="button"
-              onClick={() => canUpload ? triggerFileInput('logo') : alert('Guarda la empresa primero antes de subir imágenes.')}
+              onClick={() => canUpload ? triggerFileInput('logo') : notify.error('Guarda la empresa primero antes de subir imágenes.')}
               disabled={uploading === 'logo'}
               className="h-11 px-4 bg-sunken rounded-xl text-sm font-bold text-ink-soft hover:bg-line transition-colors disabled:opacity-50"
             >
@@ -86,7 +87,7 @@ const ThemeSection: React.FC<ThemeSectionProps> = ({
             )}
             <button
               type="button"
-              onClick={() => canUpload ? triggerFileInput('logoWhite') : alert('Guarda la empresa primero antes de subir imágenes.')}
+              onClick={() => canUpload ? triggerFileInput('logoWhite') : notify.error('Guarda la empresa primero antes de subir imágenes.')}
               disabled={uploading === 'logoWhite'}
               className="h-11 px-4 bg-sunken rounded-xl text-sm font-bold text-ink-soft hover:bg-line transition-colors disabled:opacity-50"
             >
@@ -108,7 +109,7 @@ const ThemeSection: React.FC<ThemeSectionProps> = ({
             )}
             <button
               type="button"
-              onClick={() => canUpload ? triggerFileInput('icon') : alert('Guarda la empresa primero antes de subir imágenes.')}
+              onClick={() => canUpload ? triggerFileInput('icon') : notify.error('Guarda la empresa primero antes de subir imágenes.')}
               disabled={uploading === 'icon'}
               className="h-11 px-4 bg-sunken rounded-xl text-sm font-bold text-ink-soft hover:bg-line transition-colors disabled:opacity-50"
             >
@@ -130,7 +131,7 @@ const ThemeSection: React.FC<ThemeSectionProps> = ({
             )}
             <button
               type="button"
-              onClick={() => canUpload ? triggerFileInput('favicon') : alert('Guarda la empresa primero antes de subir imágenes.')}
+              onClick={() => canUpload ? triggerFileInput('favicon') : notify.error('Guarda la empresa primero antes de subir imágenes.')}
               disabled={uploading === 'favicon'}
               className="h-11 px-4 bg-sunken rounded-xl text-sm font-bold text-ink-soft hover:bg-line transition-colors disabled:opacity-50"
             >

@@ -11,6 +11,7 @@ import { useSupabaseStorage } from './useSupabaseStorage';
 import { blobToBase64 } from '../utils/blobConverter';
 import { useConnectivityStatus } from './useConnectivityStatus';
 import { storageObjectFromPublicUrl } from '../utils/storagePath';
+import { notify } from '../utils/notify';
 
 const TIME_REGEX = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
 const today = new Date().toISOString().split('T')[0];
@@ -307,13 +308,13 @@ export const useOrderForm = () => {
         await updateValidated('orders', id, { ...orderData, updatedAt: new Date().toISOString() }, ServiceOrderSchema);
         await purgeRemovedEvidence();
         localStorage.removeItem(`order-form-${id}`);
-        alert('Orden actualizada');
+        notify.success('Orden actualizada');
         navigate(`/orders/${id}`);
       } else {
         if (!currentUser || !hasPermission(currentUser.role, PERMISSIONS.CREATE_ORDER)) throw new Error('Permiso denegado.');
         const newOrderId = await addValidated('orders', { ...orderData, id: newOrderIdRef.current }, ServiceOrderSchema);
         await purgeRemovedEvidence();
-        alert(`Orden ${nextOrderNumber} creada`);
+        notify.success(`Orden ${nextOrderNumber} creada`);
         navigate(`/orders/${newOrderId}`);
       }
     } catch (error) {
