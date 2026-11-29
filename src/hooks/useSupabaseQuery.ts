@@ -4,6 +4,11 @@ import { offlineCache } from './useOfflineCache';
 import { useConnectivityStatus } from './useConnectivityStatus';
 import { snakeToCamel } from '../utils/caseConverter';
 
+// La tabla llega como texto (hook genérico): sin tipos por tabla aquí. Los servicios
+// que consultan una tabla concreta sí usan los tipos de supabase/types.ts.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const fromTable = (table: string) => (supabase as any).from(table);
+
 const PAGE_SIZE = 1000;
 
 export type QueryFilter = {
@@ -156,13 +161,13 @@ export function useSupabaseQuery<T extends { id: string }>(
       setLoading(true);
       const result: any[] = [];
       if (queryLimit) {
-        const { data: rows, error: queryError } = await applyFilters(supabase.from(table).select('*'));
+        const { data: rows, error: queryError } = await applyFilters(fromTable(table).select('*'));
         if (queryError) throw queryError;
         result.push(...(rows || []));
       } else {
         // PostgREST corta en max_rows (1000, supabase/config.toml): paginar hasta agotar, con orden estable.
         for (let from = 0; ; from += PAGE_SIZE) {
-          let query = applyFilters(supabase.from(table).select('*'));
+          let query = applyFilters(fromTable(table).select('*'));
           if (!orderBy) query = query.order('id', { ascending: true });
           const { data: rows, error: queryError } = await query.range(from, from + PAGE_SIZE - 1);
           if (queryError) throw queryError;
