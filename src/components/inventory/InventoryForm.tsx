@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useValidatedActions } from '../../hooks/useValidatedActions';
 import { InventoryItemSchema } from '../../schemas/inventory.schema';
 import PERMISSIONS, { hasPermission } from '../../permissions';
+import { notify } from '../../utils/notify';
 
 type FormState = Partial<InventoryItem>;
 
@@ -70,7 +71,7 @@ const InventoryForm: React.FC = () => {
     e.preventDefault();
 
     if (!permissionOk) {
-      alert('No tienes permiso para realizar esta acción.');
+      notify.error('No tienes permiso para realizar esta acción.');
       return;
     }
     if (!formData.name || !formData.name.trim()) {
@@ -91,22 +92,22 @@ const InventoryForm: React.FC = () => {
 
       if (isEditMode && id) {
         await updateValidated('inventory_items', id, dataToSave, InventoryItemSchema);
-        alert('Repuesto actualizado');
+        notify.success('Repuesto actualizado');
         navigate(`/inventory/${id}`);
       } else {
         if (!currentUser?.companyId) {
-          alert('No se pudo determinar la empresa del usuario.');
+          notify.error('No se pudo determinar la empresa del usuario.');
           return;
         }
         // OJO RLS: addItem NO inyecta companyId; el INSERT exige
         // company_id = current_company_id(), así que va en el payload.
         await addValidated('inventory_items', { ...dataToSave, companyId: currentUser.companyId }, InventoryItemSchema.omit({ id: true }));
-        alert('Repuesto registrado');
+        notify.success('Repuesto registrado');
         navigate('/inventory');
       }
     } catch (err) {
       console.error('Error saving inventory item:', err);
-      alert('No se pudo guardar el repuesto.');
+      notify.error('No se pudo guardar el repuesto.');
     } finally {
       setIsSubmitting(false);
     }

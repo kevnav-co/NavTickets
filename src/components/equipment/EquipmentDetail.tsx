@@ -18,6 +18,7 @@ import { compressImage, validateFile } from '../../utils/index';
 import PERMISSIONS, { hasPermission } from '../../permissions';
 import DeleteConfirmationModal from '../shared/DeleteConfirmationModal';
 import StorageImage from '../ui/StorageImage';
+import { notify } from '../../utils/notify';
 
 const EquipmentDetail: React.FC = () => {
   const { equipment, clients, deleteItem } = useData();
@@ -67,7 +68,7 @@ const EquipmentDetail: React.FC = () => {
 
   const performDelete = async (equipmentId: string) => {
     if (!permissions.canDelete) {
-      alert("No tienes permisos para eliminar.");
+      notify.error("No tienes permisos para eliminar.");
       return;
     }
     setIsDeleting(true);
@@ -76,7 +77,7 @@ const EquipmentDetail: React.FC = () => {
       navigate('/equipment');
     } catch (error) {
       console.error('Error al eliminar:', error);
-      alert('No se pudo eliminar el equipo.');
+      notify.error('No se pudo eliminar el equipo.');
     } finally {
       setIsDeleting(false);
       setShowDeleteModal(false);
@@ -91,7 +92,7 @@ const EquipmentDetail: React.FC = () => {
   };
   
   const handleClone = () => {
-    if (!permissions.canCreate || !item) return alert('No tienes permiso.');
+    if (!permissions.canCreate || !item) return notify.error('No tienes permiso.');
     const { id, serialNumber, createdAt, ...cloneData } = item;
     navigate('/equipment/new', { state: { ...cloneData, serialNumber: '' } });
   };
@@ -105,7 +106,7 @@ const EquipmentDetail: React.FC = () => {
           await handleUpload([imageFile], 'imageUrl', false);
        } catch (error) { 
          console.error("Error subiendo foto", error); 
-         alert("Error al subir la imagen");
+         notify.error("Error al subir la imagen");
        }
     }
     if (e.target) e.target.value = '';

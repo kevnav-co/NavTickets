@@ -10,6 +10,7 @@ import { safeUrl } from '../../utils/html';
 import ThemeSection from './company/ThemeSection';
 import FeaturesSection from './company/FeaturesSection';
 import TabsEditor, { ALL_ROLES, ROLE_LABELS } from './company/TabsEditor';
+import { notify } from '../../utils/notify';
 
 interface CompanyFormProps {
   companyId: string | null;
@@ -139,7 +140,7 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ companyId, onSaved, onCancel 
   const handleImageUpload = async (file: File, type: 'logo' | 'icon' | 'logoWhite' | 'favicon') => {
     const targetId = companyId ?? createdCompanyId;
     if (!targetId) {
-      alert('Guarda la empresa primero antes de subir imágenes.');
+      notify.error('Guarda la empresa primero antes de subir imágenes.');
       return;
     }
     setUploading(type);
@@ -149,7 +150,7 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ companyId, onSaved, onCancel 
       setTheme(prev => ({ ...prev, [field]: url }));
     } catch (err) {
       console.error(`[AdminForm] Error uploading ${type}:`, err);
-      alert(`Error al subir la imagen: ${type}`);
+      notify.error(`Error al subir la imagen: ${type}`);
     } finally {
       setUploading(null);
     }
@@ -212,7 +213,7 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ companyId, onSaved, onCancel 
           tabs: tabs.filter(t => t.label.trim()),
         });
 
-        alert(`Empresa creada. El administrador entra con:\n\nUsuario: ${result.email}\nContraseña: (la que definiste)`);
+        notify.success(`Empresa creada. El administrador entra con:\n\nUsuario: ${result.email}\nContraseña: (la que definiste)`, 15000);
       } else if (companyId) {
         const companyData = isSuperAdmin
           ? { name: name.trim(), slug: resolvedSlug, theme, features, auth, tabs: tabs.filter(t => t.label.trim()) }

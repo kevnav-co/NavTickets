@@ -14,6 +14,7 @@ import {
   User as UserIcon, UserPlus, Loader2, MapPin, Eye, EyeOff
 } from 'lucide-react';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
+import { notify } from '../../utils/notify';
 
 interface Props {
   users: User[];
@@ -148,7 +149,7 @@ const UserForm: React.FC<Props> = ({ users }) => {
 
     const permissionNeeded = isEditMode ? PERMISSIONS.UPDATE_USER : PERMISSIONS.CREATE_USER;
     if (!currentUser || !hasPermission(currentUser.role, permissionNeeded)) {
-        alert('No tienes permiso para realizar esta acción.');
+        notify.error('No tienes permiso para realizar esta acción.');
         setIsLoading(false);
         return;
     }
@@ -182,7 +183,7 @@ const UserForm: React.FC<Props> = ({ users }) => {
                     }
                 } catch (error: any) {
                     console.error("Error updating password:", error);
-                    alert(`Error al actualizar la contraseña: ${error.message}`);
+                    notify.error(`Error al actualizar la contraseña: ${error.message}`);
                     setIsLoading(false);
                     return;
                 }
@@ -190,7 +191,7 @@ const UserForm: React.FC<Props> = ({ users }) => {
 
             const { password, ...restOfData } = formData;
             await updateValidated('users', id, restOfData, UserSchema);
-            alert('Usuario actualizado con éxito');
+            notify.success('Usuario actualizado con éxito');
             window.localStorage.removeItem(localStorageKey);
             navigate(`/users/${id}`);
 
@@ -208,13 +209,13 @@ const UserForm: React.FC<Props> = ({ users }) => {
                 longitude: formData.longitude !== 0 ? formData.longitude : undefined,
                 locationUpdatedAt: new Date().toISOString()
             });
-            alert('Usuario registrado con éxito');
+            notify.success('Usuario registrado con éxito');
             window.localStorage.removeItem(localStorageKey);
             navigate('/users');
         }
     } catch (error) {
         console.error("Error saving user:", error);
-        alert("No se pudo guardar el usuario. Por favor, intente de nuevo.");
+        notify.error("No se pudo guardar el usuario. Por favor, intente de nuevo.");
     } finally {
         setIsLoading(false);
     }

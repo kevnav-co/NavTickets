@@ -9,6 +9,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useOfflineStatus } from '../../hooks/useOfflineStatus';
 import PERMISSIONS, { hasPermission, ROLES } from '../../permissions';
 import { el, escapeHtml } from '../../utils/html';
+import { notify } from '../../utils/notify';
 
 // NOTE: Leaflet and its CSS are now loaded dynamically in a useEffect hook.
 
@@ -281,7 +282,7 @@ const ClientMap: React.FC = () => {
   const handleUpdateCoordinates = async () => {
     const clientsToUpdate = clients.filter(c => c.address && c.address.length > 5 && (!c.latitude || !c.longitude || (c.latitude === 0 && c.longitude === 0)));
     if (clientsToUpdate.length === 0) {
-      alert("Todos los clientes con dirección ya tienen ubicación válida.");
+      notify.info("Todos los clientes con dirección ya tienen ubicación válida.");
       return;
     }
     if (!window.confirm(`Se encontraron ${clientsToUpdate.length} clientes sin coordenadas. ¿Deseas geolocalizarlos automáticamente? Esta acción puede tardar y consume recursos.`)) return;
@@ -329,14 +330,14 @@ const ClientMap: React.FC = () => {
       }
 
       if (updatedCount > 0) {
-        alert(`¡Éxito! Se actualizaron ${updatedCount} clientes. ${notFoundCount > 0 ? `No se pudieron encontrar ${notFoundCount}.` : ''}`);
+        notify.success(`¡Éxito! Se actualizaron ${updatedCount} clientes. ${notFoundCount > 0 ? `No se pudieron encontrar ${notFoundCount}.` : ''}`);
         window.location.reload();
       } else {
-        alert(`No se pudo actualizar ninguna ubicación. ${notFoundCount > 0 ? `${notFoundCount} direcciones no fueron encontradas.` : ''}`);
+        notify.error(`No se pudo actualizar ninguna ubicación. ${notFoundCount > 0 ? `${notFoundCount} direcciones no fueron encontradas.` : ''}`);
       }
     } catch (error) {
       console.error("An error occurred during the geocoding batch process:", error);
-      alert("Ocurrió un error inesperado al actualizar las coordenadas. Revisa la consola para más detalles.");
+      notify.error("No se pudieron actualizar las coordenadas. Revisa la conexión e inténtalo de nuevo.");
     } finally {
       setIsUpdating(false);
     }

@@ -4,6 +4,7 @@ import { X, Pencil, Trash2, Package, Hash, AlertTriangle, CheckCircle2 } from 'l
 import { useData } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import PERMISSIONS, { hasPermission } from '../../permissions';
+import { notify } from '../../utils/notify';
 
 const InventoryDetail: React.FC = () => {
   const { getInventoryItemById, deleteItem } = useData();
@@ -39,11 +40,11 @@ const InventoryDetail: React.FC = () => {
     setIsDeleting(true);
     try {
       await deleteItem('inventory_items', item);
-      alert('Repuesto eliminado');
+      notify.success('Repuesto eliminado');
       navigate('/inventory');
     } catch (err) {
       console.error('Error deleting inventory item:', err);
-      alert('No se pudo eliminar el repuesto.');
+      notify.error('No se pudo eliminar el repuesto.');
       setIsDeleting(false);
     }
   };

@@ -13,6 +13,7 @@ import { mapExcelToProduct } from '../../utils/productUtils';
 import { readFirstSheet } from '../../utils/excelImport';
 import { useData } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
+import { notify } from '../../utils/notify';
 
 interface IntelligenceEngineProps {
   clients: Client[] | null;
@@ -34,7 +35,7 @@ const IntelligenceEngine: React.FC<IntelligenceEngineProps> = ({ clients }) => {
 
   const handleExcelUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!clients) {
-      alert("Los datos de clientes aún no han cargado. Por favor, espere unos segundos e intente de nuevo.");
+      notify.error("Los datos de clientes aún no han cargado. Por favor, espere unos segundos e intente de nuevo.");
       if(e.target) e.target.value = ''; 
       return;
     }
@@ -43,7 +44,7 @@ const IntelligenceEngine: React.FC<IntelligenceEngineProps> = ({ clients }) => {
     setProcessingStatus('reading');
     readFirstSheet(file)
       .then((jsonData) => {
-        if (jsonData.length === 0) { alert("El archivo está vacío."); setProcessingStatus('idle'); return; }
+        if (jsonData.length === 0) { notify.error("El archivo está vacío."); setProcessingStatus('idle'); return; }
         analyzeData(jsonData);
       })
       .catch((error: unknown) => {
@@ -51,7 +52,7 @@ const IntelligenceEngine: React.FC<IntelligenceEngineProps> = ({ clients }) => {
         const msg = error instanceof Error && /5 MB|\.xlsx/.test(error.message)
           ? error.message
           : "Error al procesar el archivo. Asegúrate de que sea un Excel .xlsx válido.";
-        alert(msg);
+        notify.error(msg);
         setProcessingStatus('idle');
       });
     if(e.target) e.target.value = ''; 
@@ -144,7 +145,7 @@ const IntelligenceEngine: React.FC<IntelligenceEngineProps> = ({ clients }) => {
       }
 
       if (type) { setAnalysisData({ type, items: processedItems }); setSelectedIds(new Set()); } 
-      else { alert("Formato no identificado."); }
+      else { notify.error("Formato no identificado."); }
       setProcessingStatus('idle');
   };
 
@@ -245,11 +246,11 @@ const IntelligenceEngine: React.FC<IntelligenceEngineProps> = ({ clients }) => {
         }
 
 
-        alert(successMessage);
+        notify.success(successMessage);
         closeAnalysis();
     } catch (error) {
         console.error("Error al guardar en la base de datos:", error);
-        alert("Error al guardar en la base de datos.");
+        notify.error("Error al guardar en la base de datos.");
     } finally {
         setIsUploading(false);
     }

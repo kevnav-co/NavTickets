@@ -14,6 +14,7 @@ import { useConnectivityStatus } from '../../hooks/useConnectivityStatus';
 import { blobToBase64 } from '../../utils/blobConverter';
 import { useSupabaseStorage } from '../../hooks/useSupabaseStorage';
 import SeguimientoTimeline from './SeguimientoTimeline';
+import { notify } from '../../utils/notify';
 
 const ConfirmationModal = ({ message, onConfirm, onCancel }: { message: string, onConfirm: () => void, onCancel: () => void }) => (
   <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-black/60 backdrop-blur-sm">
@@ -272,7 +273,7 @@ const OrderDetail: React.FC<Props> = ({
         });
       } catch (error) {
         console.error('Error updating service name:', error);
-        alert('No se pudo actualizar el concepto del servicio.');
+        notify.error('No se pudo actualizar el concepto del servicio.');
       }
     }
   };

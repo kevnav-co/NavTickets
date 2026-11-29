@@ -11,6 +11,7 @@ import { useData } from '../../context/DataContext';
 import { TaskDetailModal } from './TaskDetailModal';
 import { TaskSchema } from '../../schemas/task.schema';
 import { useCollection } from '../../hooks/useCollection';
+import { notify } from '../../utils/notify';
 
 const Tasks: React.FC = () => {
   const { currentUser } = useAuth();
@@ -93,7 +94,7 @@ const Tasks: React.FC = () => {
     }
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      alert("Tu navegador no soporta el dictado por voz.");
+      notify.error("Tu navegador no soporta el dictado por voz.");
       return;
     }
     const recognition = new SpeechRecognition();

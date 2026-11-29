@@ -4,6 +4,7 @@ import { CuentiClient, Client } from '../../types';
 import { useData } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import { authAccessToken } from '../../services/supabase';
+import { notify } from '../../utils/notify';
 
 interface CuentiClientModalProps {
   isOpen: boolean;
@@ -201,10 +202,10 @@ export const CuentiClientModal: React.FC<CuentiClientModalProps> = ({ isOpen, on
 
     if (counts.failed > 0) console.error('[Cuenti] Fallos de sincronización:', failures);
     if (counts.created + counts.updated + counts.failed === 0) {
-      alert('No se detectaron cambios pendientes para sincronizar.');
+      notify.info('No se detectaron cambios pendientes para sincronizar.');
       return;
     }
-    alert(`Sincronización finalizada:\n- ${counts.created} nuevos agregados\n- ${counts.updated} actualizados` +
+    notify.success(`Sincronización finalizada:\n- ${counts.created} nuevos agregados\n- ${counts.updated} actualizados` +
       (counts.failed ? `\n- ${counts.failed} con error (ej.: ${failures[0]})` : ''));
     if (counts.failed === 0) onClose();
   };
@@ -217,7 +218,7 @@ export const CuentiClientModal: React.FC<CuentiClientModalProps> = ({ isOpen, on
       setFetchedClients(prev => prev.map(c => c.id === client.id ? { ...c, existsInDB: true, needsUpdate: false } : c));
     } catch (err: any) {
       console.error(`Error al ${actionText} cliente:`, err);
-      alert(`Error al ${actionText}: ` + err.message);
+      notify.error(`Error al ${actionText}: ` + err.message);
     }
   }, [syncClient, isSyncingBulk]);
 

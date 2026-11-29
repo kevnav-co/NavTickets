@@ -13,6 +13,7 @@ import {
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
+import { notify } from '../../utils/notify';
 
 const initialFormData: Partial<Client> = {
   identification: '',
@@ -278,7 +279,7 @@ const ClientForm: React.FC = () => {
 
     const permissionNeeded = isEditMode ? PERMISSIONS.UPDATE_CLIENT : PERMISSIONS.CREATE_CLIENT;
     if (!currentUser || !hasPermission(currentUser.role, permissionNeeded)) {
-      alert('No tienes permiso para realizar esta acción.');
+      notify.error('No tienes permiso para realizar esta acción.');
       return;
     }
 
@@ -301,24 +302,24 @@ const ClientForm: React.FC = () => {
         if (Object.keys(changedData).length > 0) {
            await updateValidated('clients', id, changedData, ClientSchema);
         }
-        alert(`Cliente actualizado con éxito`);
+        notify.success(`Cliente actualizado con éxito`);
         window.localStorage.removeItem(localStorageKey);
         navigate(`/clients/${id}`);
       } else {
         if (!currentUser?.companyId) {
-          alert('No se pudo determinar la empresa del usuario.');
+          notify.error('No se pudo determinar la empresa del usuario.');
           return;
         }
         // OJO RLS: addItem NO inyecta companyId; el INSERT exige
         // company_id = current_company_id(), así que va en el payload.
         await addValidated('clients', { ...formData, companyId: currentUser.companyId }, ClientSchema.omit({ id: true }));
-        alert(`Cliente creado con éxito`);
+        notify.success(`Cliente creado con éxito`);
         window.localStorage.removeItem(localStorageKey);
         navigate('/clients');
       }
     } catch (error) {
       console.error("Error saving client:", error);
-      alert("Error al guardar el cliente");
+      notify.error("Error al guardar el cliente");
     } finally {
       setIsProcessing(false);
     }
