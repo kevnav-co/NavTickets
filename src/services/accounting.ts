@@ -6,7 +6,7 @@ import type { AnnulKind } from '../utils/accounting';
 // el servidor valida permisos y montos; requieren conexión.
 
 export async function annulMovement(kind: AnnulKind, id: string, reason?: string): Promise<void> {
-  const { error } = await supabase.rpc('accounting_annul', { p_kind: kind, p_id: id, p_reason: reason || null });
+  const { error } = await supabase.rpc('accounting_annul', { p_kind: kind, p_id: id, p_reason: reason || undefined });
   if (error) throw new Error(error.message);
 }
 

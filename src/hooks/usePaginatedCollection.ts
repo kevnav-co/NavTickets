@@ -58,6 +58,7 @@ export const usePaginatedCollection = <T extends { id: string }>(
         const to = from + pageSize - 1;
 
         // Build the Supabase query.
+        // Tabla dinámica (hook genérico): sin tipos por tabla.
         let query: any = (supabase as any).from(collectionName).select('*');
         // Apply filters.
         for (const f of filters) {
