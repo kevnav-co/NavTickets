@@ -5,6 +5,7 @@ import { useSupabaseActions } from '../hooks/useSupabaseActions';
 import { useSupabaseStorage } from '../hooks/useSupabaseStorage';
 import { useSyncManager } from '../hooks/useSyncManager';
 import { hasPersistedSession } from '../services/supabase';
+import { cacheOwnerKey, offlineCache } from '../hooks/useOfflineCache';
 import { useAuth } from './AuthContext';
 
 interface DataContextType {
@@ -58,6 +59,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // de otro sin tocar la red.
   const hasSession = !!currentUser;
   const hasStoredSession = useMemo(() => hasPersistedSession(), []);
+
+  // La caché local es de un usuario en una empresa: se fija antes de que las
+  // consultas la lean (en sus efectos), así nunca se muestran datos de otro.
+  offlineCache.setOwner(cacheOwnerKey(currentUser?.id, companyId));
   const canReadData = hasSession || hasStoredSession;
 
   const clientsQuery = useSupabaseQuery<Client>('clients', {

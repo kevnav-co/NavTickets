@@ -8,6 +8,8 @@ export interface CachedDocument {
   data: any;                // El documento completo en camelCase
   updatedAt: number;        // Timestamp de última sincronización
   size?: number;            // Tamaño aproximado en bytes (para eviction)
+  /** `${userId}:${companyId}` de quien lo guardó (ver «Dueño de la caché»). Sin él: dato anterior a esta marca. */
+  owner?: string;
 }
 
 export interface PendingWrite {
@@ -20,6 +22,8 @@ export interface PendingWrite {
   retries: number;          // Intentos de sincronización
   lastError?: string;       // Último error al sincronizar
   priority?: number;        // Prioridad (menor = más urgente)
+  /** Quién la encoló: solo se envía con la sesión de ese mismo usuario y empresa. */
+  owner?: string;
 }
 
 // ─── Base de datos IndexedDB ──────────────────────────────────────────────────
@@ -50,6 +54,62 @@ function getDb(): Promise<NavTicketDB> {
     });
   }
   return dbPromise;
+}
+
+// ─── Dueño de la caché ────────────────────────────────────────────────────────
+// La caché y la cola de escrituras viven en el navegador, no en la sesión. Sin
+// marcar de quién es cada dato, otro usuario que entrara en el mismo dispositivo
+// (o el super_admin al cambiar de empresa en la vista previa) vería sin conexión
+// los datos de la empresa anterior, y la cola intentaría enviar con su sesión lo
+// que encoló otra persona. Cada registro guarda `owner` = `${userId}:${companyId}`
+// y solo se lee o se envía lo del dueño actual. El dueño lo fija DataContext de
+// forma síncrona antes de que las consultas lean la caché.
+//
+// Datos sin dueño (guardados antes de esta marca): si en este navegador nunca se
+// registró un dueño, son del primero que entra y se le asignan; así un técnico
+// sin conexión no se queda sin sus datos al actualizar la app.
+
+const OWNER_STORAGE_KEY = 'nt_cache_owner';
+let currentOwner: string | null = null;
+let adoptLegacy = false;
+let lastPurge: Promise<void> = Promise.resolve();
+
+function readStoredOwner(): string | null {
+  try {
+    return localStorage.getItem(OWNER_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Clave de dueño para un usuario en una empresa; null si falta alguno. */
+export function cacheOwnerKey(userId?: string | null, companyId?: string | null): string | null {
+  return userId && companyId ? `${userId}:${companyId}` : null;
+}
+
+function belongsToCurrent(owner: string | undefined): boolean {
+  if (owner === undefined) return adoptLegacy || currentOwner === null;
+  return owner === currentOwner;
+}
+
+/** Borra lo de otros dueños y asigna lo heredado sin dueño (si corresponde). */
+async function purgeForeignEntries(owner: string, adopt: boolean): Promise<void> {
+  try {
+    const db = await getDb();
+    await db.transaction('rw', db.cache, db.pendingWrites, async () => {
+      const foreign = await db.cache.filter(d => (d.owner === undefined ? !adopt : d.owner !== owner)).primaryKeys();
+      if (foreign.length > 0) await db.cache.bulkDelete(foreign);
+      if (adopt) {
+        await db.cache.filter(d => d.owner === undefined).modify({ owner });
+        await db.pendingWrites.filter(w => w.owner === undefined).modify({ owner });
+      }
+      // Las escrituras pendientes de otros dueños se conservan: se envían cuando ese
+      // usuario vuelva a entrar con su sesión.
+    });
+    if (adopt && currentOwner === owner) adoptLegacy = false;
+  } catch (err) {
+    console.warn('[OfflineCache] Error separando la caché por dueño:', err);
+  }
 }
 
 // ─── Configuración de eviction ────────────────────────────────────────────────
@@ -122,6 +182,36 @@ async function evictIfNeeded(collection: string): Promise<void> {
 
 export const offlineCache = {
   /**
+   * Fija el dueño de la caché (síncrono: llamar antes de leerla). Con `null` (sin
+   * perfil cargado, p. ej. sin conexión) se usa el último dueño registrado en este
+   * navegador. Si cambia, borra en segundo plano los datos de otros dueños.
+   */
+  setOwner(owner: string | null): void {
+    const stored = readStoredOwner();
+    const next = owner ?? stored;
+    const nextAdopt = stored === null;
+    if (next === currentOwner && nextAdopt === adoptLegacy) return;
+    currentOwner = next;
+    adoptLegacy = nextAdopt;
+    if (owner) {
+      if (owner !== stored) {
+        try { localStorage.setItem(OWNER_STORAGE_KEY, owner); } catch { /* sin almacenamiento: la marca vive en memoria */ }
+      }
+      lastPurge = purgeForeignEntries(owner, nextAdopt);
+    }
+  },
+
+  /** Dueño actual (pruebas y diagnóstico). */
+  getOwner(): string | null {
+    return currentOwner;
+  },
+
+  /** Espera a que termine la limpieza del último cambio de dueño (pruebas). */
+  ownerSettled(): Promise<void> {
+    return lastPurge;
+  },
+
+  /**
    * Obtiene todos los documentos cacheados de una colección.
    */
   async getAll<T = any>(collection: string): Promise<T[]> {
@@ -131,7 +221,7 @@ export const offlineCache = {
         .where('collection')
         .equals(collection)
         .toArray();
-      return docs.map(d => ({ ...d.data, id: d.id })) as T[];
+      return docs.filter(d => belongsToCurrent(d.owner)).map(d => ({ ...d.data, id: d.id })) as T[];
     } catch (err) {
       console.warn('[OfflineCache] Error reading cache:', err);
       return [];
@@ -148,7 +238,7 @@ export const offlineCache = {
         .where('[collection+id]')
         .equals([collection, id])
         .first();
-      return doc ? ({ ...doc.data, id: doc.id } as T) : null;
+      return doc && belongsToCurrent(doc.owner) ? ({ ...doc.data, id: doc.id } as T) : null;
     } catch (err) {
       console.warn('[OfflineCache] Error reading item:', err);
       return null;
@@ -166,7 +256,7 @@ export const offlineCache = {
         ids.map(id => db.cache.where('[collection+id]').equals([collection, id]).first())
       );
       return docs
-        .filter((d): d is CachedDocument => d !== undefined)
+        .filter((d): d is CachedDocument => d !== undefined && belongsToCurrent(d.owner))
         .map(d => ({ ...d.data, id: d.id })) as T[];
     } catch (err) {
       console.warn('[OfflineCache] Error batch reading:', err);
@@ -187,6 +277,7 @@ export const offlineCache = {
         data,
         updatedAt: Date.now(),
         size,
+        owner: currentOwner ?? undefined,
       });
       // Eviction asíncrono no bloqueante
       evictIfNeeded(collection).catch(console.warn);
@@ -213,6 +304,7 @@ export const offlineCache = {
           data: doc,
           updatedAt: Date.now(),
           size: estimateSize(doc),
+          owner: currentOwner ?? undefined,
         }));
         await db.cache.bulkPut(entries);
       });
@@ -280,11 +372,11 @@ export const offlineCache = {
   async hasData(collection: string): Promise<boolean> {
     try {
       const db = await getDb();
-      const count = await db.cache
+      const docs = await db.cache
         .where('collection')
         .equals(collection)
-        .count();
-      return count > 0;
+        .toArray();
+      return docs.some(d => belongsToCurrent(d.owner));
     } catch {
       return false;
     }
@@ -344,6 +436,7 @@ export const offlineCache = {
       createdAt: Date.now(),
       retries: 0,
       priority,
+      owner: currentOwner ?? undefined,
     });
   },
 
@@ -355,7 +448,7 @@ export const offlineCache = {
       const db = await getDb();
       // Mayor prioridad primero y, a igual prioridad, orden de llegada (++id). orderBy().reverse()
       // invertía también el orden de llegada: un create+update offline se enviaba como update→create.
-      const writes = await db.pendingWrites.toArray();
+      const writes = (await db.pendingWrites.toArray()).filter(w => belongsToCurrent(w.owner));
       return writes.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || (a.id ?? 0) - (b.id ?? 0));
     } catch {
       return [];
@@ -426,7 +519,7 @@ export const offlineCache = {
   async getPendingCountByCollection(): Promise<Record<string, number>> {
     try {
       const db = await getDb();
-      const writes = await db.pendingWrites.toArray();
+      const writes = (await db.pendingWrites.toArray()).filter(w => belongsToCurrent(w.owner));
       const counts: Record<string, number> = {};
       for (const w of writes) {
         if (w.retries < 10) { // No contar fallos permanentes
