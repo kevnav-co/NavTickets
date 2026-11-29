@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import PERMISSIONS, { hasPermission } from '../../permissions';
 import StorageImage from '../ui/StorageImage';
+import { notify } from '../../utils/notify';
 
 const ClientDetail: React.FC = () => {
   const { clients, equipment, orders, deleteItem } = useData();
@@ -71,7 +72,7 @@ const ClientDetail: React.FC = () => {
   const handleNavigate = () => { if (client.address) window.open(`https://maps.google.com/?q=${encodeURIComponent(client.address)}`, '_blank'); };
   
   const handleDelete = async () => {
-    if (!permissions.canDeleteClient) return alert('No tienes permiso.');
+    if (!permissions.canDeleteClient) return notify.error('No tienes permiso.');
     if (window.confirm('¿Seguro que quieres eliminar este cliente?')) {
       await deleteItem('clients', client.id);
       navigate('/clients');

@@ -12,6 +12,7 @@ import { SupportTicket, SupportMessage, SupportTicketStatus } from '../../types'
 import { CompanyConfig } from '../../types/company';
 import ChatThread from '../support/ChatThread';
 import { formatDateTime } from '../../utils/chat';
+import { notify } from '../../utils/notify';
 
 const STATUS_META: Record<SupportTicketStatus, { label: string; cls: string }> = {
   [SupportTicketStatus.OPEN]: { label: 'Abierto', cls: 'bg-amber-100 text-amber-700' },
@@ -86,7 +87,7 @@ const SupportAdmin: React.FC = () => {
       });
       setReply('');
     } catch (e) {
-      alert('No se pudo enviar la respuesta: ' + (e instanceof Error ? e.message : String(e)));
+      notify.error('No se pudo enviar la respuesta: ' + (e instanceof Error ? e.message : String(e)));
     } finally {
       setBusy(false);
     }

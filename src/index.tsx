@@ -8,6 +8,7 @@ import { AuthProvider } from './context/AuthContext';
 import { DataProvider } from './context/DataContext';
 import { ModalProvider } from './context/ModalContext';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
+import Notifier from './components/ui/Notifier';
 import { assistantSlugFromHash } from './services/assistantChat';
 
 const rootElement = document.getElementById('root');
@@ -38,6 +39,7 @@ if (assistantSlug) {
           <DataProvider>
             <ModalProvider>
               <App />
+              <Notifier />
             </ModalProvider>
           </DataProvider>
         </AuthProvider>

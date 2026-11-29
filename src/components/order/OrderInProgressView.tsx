@@ -14,6 +14,7 @@ import OrderWarrantyView from './OrderWarrantyView';
 import DeleteConfirmationModal from '../shared/DeleteConfirmationModal';
 import { useOfflineStatus } from '../../hooks/useOfflineStatus';
 import StorageImage from '../ui/StorageImage';
+import { notify } from '../../utils/notify';
 
 interface OrderInProgressViewProps {
   order: ServiceOrder;
@@ -140,7 +141,7 @@ const OrderInProgressView: React.FC<OrderInProgressViewProps> = (
       return;
     }
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRecognition) return alert("Reconocimiento de voz no soportado.");
+    if (!SpeechRecognition) return notify.error("Reconocimiento de voz no soportado.");
 
     const recognition = new SpeechRecognition();
     recognition.lang = 'es-ES';

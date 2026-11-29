@@ -10,6 +10,7 @@ import { ServiceOrderSchema } from '../../schemas/order.schema';
 import AvailabilityModal from './AvailabilityModal';
 import DeleteConfirmationModal from '../shared/DeleteConfirmationModal';
 import StorageImage from '../ui/StorageImage';
+import { notify } from '../../utils/notify';
 
 interface Props {
   order: ServiceOrder;
@@ -90,7 +91,7 @@ const OrderPendingView: React.FC<Props> = ({
       setIsScheduling(false);
     } catch (error) {
       console.error("Error al reprogramar la orden:", error);
-      alert('Hubo un error al reprogramar la orden. Revisa la consola para más detalles.');
+      notify.error('No se pudo reprogramar la orden. Revisa la conexión e inténtalo de nuevo.');
     }
   };
 
@@ -114,7 +115,7 @@ const OrderPendingView: React.FC<Props> = ({
 
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      alert("La función de reconocimiento de voz no es compatible con tu navegador.");
+      notify.error("La función de reconocimiento de voz no es compatible con tu navegador.");
       return;
     }
 

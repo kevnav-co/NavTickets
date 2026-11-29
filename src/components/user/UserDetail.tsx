@@ -8,6 +8,7 @@ import {
   Smartphone, Wifi, WifiOff
 } from 'lucide-react';
 import PERMISSIONS, { hasPermission } from '../../permissions';
+import { notify } from '../../utils/notify';
 
 const UserDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -40,14 +41,14 @@ const UserDetail: React.FC = () => {
   const getInitials = (name: string = '') => name.split(' ').map(n => n[0]).join('').toUpperCase().substring(0, 2);
 
   const confirmDelete = async () => {
-    if (!canDelete) return alert("No tienes permiso para esta acción.");
+    if (!canDelete) return notify.error("No tienes permiso para esta acción.");
     setIsDeleting(true);
     try {
       await deleteItem('users', user.id);
       setShowDeleteModal(false);
       navigate('/users');
     } catch (error) {
-      alert("Error al eliminar.");
+      notify.error("Error al eliminar.");
       console.error(error);
     } finally {
       setIsDeleting(false);

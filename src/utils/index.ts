@@ -1,5 +1,6 @@
 import { supabase } from '../services/supabase';
 import { bucketForPath } from './storagePaths';
+import { notify } from './notify';
 
 export const MAX_IMAGE_SIZE_MB = 7;
 export const MAX_VIDEO_SIZE_MB = 10;
@@ -28,7 +29,7 @@ export const getUsername = (fullName: string): string => {
 export const validateFile = (file: File, type: 'image' | 'video' = 'image'): boolean => {
   const limitMB = type === 'video' ? MAX_VIDEO_SIZE_MB : MAX_IMAGE_SIZE_MB;
   if (file.size > limitMB * 1024 * 1024) {
-    alert(`El archivo excede el límite máximo de ${limitMB} MB.`);
+    notify.error(`El archivo excede el límite máximo de ${limitMB} MB.`);
     return false;
   }
   return true;
