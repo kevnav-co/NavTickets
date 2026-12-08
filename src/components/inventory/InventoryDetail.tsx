@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { X, Pencil, Trash2, Package, Hash, AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { useData } from '../../context/DataContext';
+import { useData, useEnsureInventory } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import PERMISSIONS, { hasPermission } from '../../permissions';
 import { notify } from '../../utils/notify';
 
 const InventoryDetail: React.FC = () => {
   const { getInventoryItemById, deleteItem } = useData();
+  useEnsureInventory();
   const { currentUser } = useAuth();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();

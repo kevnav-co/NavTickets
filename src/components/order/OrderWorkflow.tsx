@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ServiceOrder, OrderStatus, Client, User, Seguimiento, OrderInventoryLine } from '../../types';
-import { useData } from '../../context/DataContext';
+import { useData, useEnsureEquipment } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import { useValidatedActions } from '../../hooks/useValidatedActions';
 import { ServiceOrderSchema } from '../../schemas/order.schema';
@@ -25,6 +25,7 @@ const OrderWorkflow: React.FC = () => {
   const location = useLocation();
 
   const { clients, equipment, users, loading: dataLoading, error: dataError, deleteItem, addItem, inventoryItems, loadInventory } = useData();
+  useEnsureEquipment();
   const { updateValidated } = useValidatedActions();
   const { currentUser } = useAuth();
   const { completeOrderAndUpdateEquipment } = useOrderActions();

@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import { Equipment, EquipmentStatus, OrderStatus } from '../../types';
-import { useData } from '../../context/DataContext';
+import { useData, useEnsureEquipment } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import { useValidatedActions } from '../../hooks/useValidatedActions';
 import { EquipmentSchema } from '../../schemas/equipment.schema';
@@ -36,6 +36,7 @@ const createInitialFormData = (): Partial<Equipment> => ({
 
 const EquipmentForm: React.FC = () => {
   const { clients, equipment, orders } = useData();
+  useEnsureEquipment();
   const { addValidated, updateValidated } = useValidatedActions();
   const { currentUser } = useAuth();
   const { id } = useParams<{ id: string }>();

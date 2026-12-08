@@ -15,9 +15,9 @@ interface UsePaginatedCollectionOptions {
   orderBy?: { column: string; ascending?: boolean }[];
 }
 
-// Simple in‑memory cache to avoid refetching the same query within a short period.
+// Simple in-memory cache to avoid refetching the same query within a short period.
 const globalCache = new Map<string, { data: any[]; hasMore: boolean; fetchedAt: number }>();
-const CACHE_EXPIRATION_MS = 1000 * 60 * 5; // 5 minutes
+const CACHE_EXPIRATION_MS = 1000 * 60 * 5; // 5 minutes
 
 /**
  * Hook to fetch a collection from Supabase with cursor‑based pagination.

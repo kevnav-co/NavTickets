@@ -111,7 +111,9 @@ function App() {
               () => { },
               { enableHighAccuracy: true }
           );
-        } catch (error) {}
+        } catch {
+          // Sin GPS disponible: se reintenta en el siguiente intervalo.
+        }
     };
 
     trackLocation();
