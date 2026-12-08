@@ -749,6 +749,49 @@ El frontend (historial y avisos del selector) queda pendiente de desplegar: el t
 
 Prueba SQL: `supabase/tests/inventory_rls.sql` (18 comprobaciones).
 
+## 10.13 Endurecimiento de la base (migración 056)
+
+Corrige lo que señalaban los asesores de seguridad y rendimiento de Supabase (revisión del código, §4 y §5).
+No cambia el comportamiento de la app, salvo el arreglo de las notificaciones.
+
+| Cambio | Detalle |
+|---|---|
+| `search_path` fijo | 9 funciones (`update_updated_at_column`, `normalize_company_config`, `try_parse_date`…), con `ALTER FUNCTION … SET`, sin tocar los cuerpos |
+| Sin sesión no se ejecutan funciones privilegiadas | Se quitó `EXECUTE` a `anon`/`PUBLIC` en 13 funciones `SECURITY DEFINER`. Los helpers de RLS y las RPC siguen para `authenticated`; a las funciones de trigger se les quitó también a `authenticated`, porque el permiso solo se comprueba al crear el trigger |
+| RLS calculada una vez por consulta | 8 políticas usan `(select auth.uid())` / `(select helper())`. `equipment_orders` y `task_participants` pasan a `current_company_id()` y respetan la suspensión de empresas |
+| `companies` | De 5 políticas solapadas a una por acción: `companies_read`, `companies_update` y `companies_superadmin_insert`, solo para `authenticated` |
+| Borrar notificaciones | `notif_delete_own`, que solo existía en producción, comparaba `auth.uid()` con `notifications.user_id` (el id de `users`). Como ningún usuario tiene los dos ids iguales (0 de 35), **nadie podía borrar sus notificaciones**. Ahora compara con `current_user_id()` |
+| Índices | 13 claves foráneas sin índice ahora lo tienen |
+
+**Además (fuera de la migración):** se borró de producción la Edge Function `seed-demo`. El código sigue en el
+repositorio para sembrar datos de demostración en otro proyecto.
+
+**Regla para funciones nuevas:** toda función `SECURITY DEFINER` lleva `SET search_path = public, pg_temp`,
+`REVOKE … FROM PUBLIC, anon` y `GRANT … TO authenticated` solo si la app la llama.
+
+**No incluido:**
+- mover `pg_net` fuera de `public`, porque obliga a revisar todos los triggers que la usan;
+- la protección de claves filtradas, que es un ajuste del dueño en Authentication → Settings → «Leaked password protection»;
+- borrar los índices «sin uso», porque las tablas son pequeñas, las estadísticas recientes y algunos sirven a consultas raras pero necesarias.
+
+**Aplicada en producción el 08/12/2026**, en una transacción con su registro en `schema_migrations`. Resultado de
+los asesores:
+
+| Asesor | Antes | Después |
+|---|---|---|
+| `function_search_path_mutable` | 9 | 0 |
+| `anon_security_definer_function_executable` | 13 | 0 |
+| `authenticated_security_definer_function_executable` | 26 | 20: RPC y helpers que validan permisos por dentro |
+| `auth_rls_initplan` | 8 | 0 |
+| `multiple_permissive_policies` | 12 | 0 |
+| `unindexed_foreign_keys` | 13 | 0 |
+
+Verificación:
+- Recorrido de la app contra producción como `pl_admin` (10 pestañas) y `superadmin` (panel, auditoría y estadísticas): sin errores de consola ni respuestas 4xx de la API.
+- En una transacción no confirmada, `pl_admin` borró una notificación propia (1 fila) y ninguna ajena (0).
+
+Prueba SQL: `supabase/tests/hardening_rls.sql` (20 comprobaciones).
+
 ## 11. Diferencias conocidas entre el repositorio y la base de producción (18/11/2026)
 
 `supabase_migrations.schema_migrations` no es una fuente fiable del esquema real: varias migraciones

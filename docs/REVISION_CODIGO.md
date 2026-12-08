@@ -91,9 +91,9 @@ En el resto, lo comprobado está bien:
 
 | # | Hallazgo | Estado |
 |---|---|---|
-| 4.1 | 9 funciones sin `search_path` fijo: `update_updated_at_column`, `support_tickets_touch`, `normalize_company_config`, `default_built_in_tabs`, `assistant_working_hours_valid`, `assistant_service_types_valid`, `request_is_service_role`, `try_parse_date` y `try_parse_time`. | Pendiente: migración con `ALTER FUNCTION … SET search_path = public, pg_temp`, sin tocar los cuerpos. |
-| 4.2 | 13 funciones `SECURITY DEFINER` que puede ejecutar un visitante sin sesión (rol `anon`), entre ellas `admin_impersonate_start`/`_stop` y los helpers `current_*`. Hoy fallan o no hacen nada sin sesión, pero amplían la superficie. | Pendiente: `REVOKE EXECUTE … FROM anon, PUBLIC` y conceder solo a `authenticated`. |
-| 4.3 | La función `seed-demo` está desplegada en producción. Está protegida con la service role, pero no hace falta allí. | Pendiente: borrarla de producción y dejarla solo en el repositorio. |
+| 4.1 | 9 funciones sin `search_path` fijo: `update_updated_at_column`, `support_tickets_touch`, `normalize_company_config`, `default_built_in_tabs`, `assistant_working_hours_valid`, `assistant_service_types_valid`, `request_is_service_role`, `try_parse_date` y `try_parse_time`. | **Hecho** (migración 056, manual §10.13). |
+| 4.2 | 13 funciones `SECURITY DEFINER` que puede ejecutar un visitante sin sesión (rol `anon`), entre ellas `admin_impersonate_start`/`_stop` y los helpers `current_*`. Hoy fallan o no hacen nada sin sesión, pero amplían la superficie. | **Hecho** (migración 056). |
+| 4.3 | La función `seed-demo` está desplegada en producción. Está protegida con la service role, pero no hace falta allí. | **Hecho** (08/12/2026). |
 | 4.4 | La extensión `pg_net` está instalada en el esquema `public`. | Pendiente, baja prioridad: moverla exige revisar los triggers que la usan. |
 
 ## 5. Rendimiento de la base de datos (asesor de Supabase)
@@ -102,9 +102,9 @@ Con 808 kB de datos todavía no se nota, pero conviene corregirlo antes de crece
 
 | # | Hallazgo | Estado |
 |---|---|---|
-| 5.1 | 8 políticas RLS recalculan `auth.uid()` en cada fila: `users_read`, `notifications_view_own`, `notif_delete_own`, las tres de `push_subscriptions`, `equipment_orders` y `task_participants`. | Pendiente: escribir `(select auth.uid())` para que se calcule una vez por consulta. |
-| 5.2 | `companies` tiene 12 políticas permisivas que se solapan (SELECT y UPDATE). | Pendiente: unificarlas en una política por acción. |
-| 5.3 | 13 claves foráneas sin índice y 14 índices sin uso. | Pendiente: crear los que sirvan a consultas reales y borrar los sobrantes. |
+| 5.1 | 8 políticas RLS recalculan `auth.uid()` en cada fila: `users_read`, `notifications_view_own`, `notif_delete_own`, las tres de `push_subscriptions`, `equipment_orders` y `task_participants`. | **Hecho** (migración 056). |
+| 5.2 | `companies` tiene 12 políticas permisivas que se solapan (SELECT y UPDATE). | **Hecho** (migración 056). |
+| 5.3 | 13 claves foráneas sin índice y 14 índices sin uso. | **Hecho a medias:** creados los 13 índices; los «sin uso» se conservan a propósito (manual §10.13). |
 | 5.4 | La app descarga en cada sesión todas las órdenes, clientes y usuarios de la empresa, con suscripción en tiempo real. Hoy son 284 órdenes. | Pendiente a medio plazo: paginar o acotar por fecha cuando una empresa pase de algunos miles. |
 
 ## 6. Mejoras de funcionalidad
@@ -152,7 +152,7 @@ Faltan, por orden de valor:
 
 1. Hecho en esta rama: dompurify, ESLint en el CI, código muerto, hooks condicionales y carga diferida (§1.1, §2, §3.1–3.3).
 2. Hecho: inventario real (§1.3 y §6.1), migración 055 aplicada en producción el 08/12/2026.
-3. Endurecimiento y rendimiento de la base (§4.1, §4.2, §4.3 y §5.1–5.3) en una migración con su prueba SQL.
+3. Hecho: endurecimiento y rendimiento de la base (§4.1–4.3 y §5.1–5.3), migración 056 aplicada en producción el 08/12/2026. De paso apareció y se corrigió un fallo: nadie podía borrar sus notificaciones (manual §10.13).
 4. Limpieza de duplicados (§3.4–3.7) y división de componentes grandes (§3.8).
 5. Actualizar las herramientas de desarrollo y el CI (§3.10 y §3.11).
 6. Funcionalidades nuevas según prioridad del negocio (§6.2 en adelante).
