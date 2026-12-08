@@ -1,0 +1,158 @@
+# Revisión del código de NavTickets
+
+**Fecha:** 08/12/2026
+**Base revisada:** `main` en `6258e26` (tras los PR #22 y #23), base de datos de producción `hvysnxvuyexacktlwsbm` con las migraciones hasta la 054.
+**Alcance:**
+- el frontend (`src/`, 177 archivos y unas 28 000 líneas);
+- las Edge Functions (`supabase/functions/`);
+- las migraciones y la base de producción, con los asesores de seguridad y rendimiento de Supabase;
+- las dependencias y el CI.
+
+Cada punto indica su estado:
+- **Hecho:** corregido en la rama `chore/revision-codigo`, el mismo cambio que añade este informe.
+- **Pendiente:** propuesto para una próxima tanda.
+- **Del dueño:** necesita una acción de quien administra las cuentas.
+
+## Resumen
+
+La base es sólida:
+- todas las tablas tienen RLS;
+- la política de seguridad de contenido (CSP) está en modo bloqueo;
+- la cola sin conexión es idempotente;
+- el CI corre tipos, pruebas, build y pruebas SQL de permisos.
+
+La revisión encontró dos fallos funcionales que ya están corregidos:
+- **Pantallas vacías.** Varias pantallas mostraban vacías las máquinas o el inventario según por dónde entrara el usuario.
+- **Hooks condicionales.** Dos componentes llamaban hooks de React de forma condicional.
+
+También aparecieron un aviso de seguridad que iba a poner rojo el CI y una lista de mejoras de calidad, base de datos y producto.
+
+## 1. Urgente
+
+| # | Hallazgo | Estado |
+|---|---|---|
+| 1.1 | `dompurify` 3.4.17, que llega con `jspdf`, tiene una vulnerabilidad alta (GHSA-qm7q-q8h9-jg8q). El CI exige 0 vulnerabilidades altas en las dependencias de producción, así que el próximo PR habría salido rojo. El riesgo real era bajo: la app no usa `jspdf.html()`. | **Hecho.** Fijado en 3.5.0 con `overrides` en `package.json`. No se usó la 3.5.1 porque tenía 6 días. |
+| 1.2 | Despliegues bloqueados: el token de Vercel guardado en el entorno ya no es válido (Vercel responde «User not found»). El PR #24, que separa por empresa la caché sin conexión, sigue sin desplegar. | **Del dueño:** generar un token nuevo o desplegar con `npm run deploy`. |
+| 1.3 | Usar repuestos en una orden no descuenta el stock y no hay aviso de stock bajo, solo un color en la lista. Además, si falla el guardado de repuestos (`OrderWorkflow.tsx`, `handleInventoryLinesSave`), el error solo va a la consola. | **Pendiente.** Ver §6.1. |
+| 1.4 | El usuario `superadmin` usa la misma clave que la demo, y la protección de Supabase Auth contra claves filtradas está apagada. | **Del dueño:** cambiar la clave y activar «Leaked password protection» en Authentication → Settings. |
+
+## 2. Fallos funcionales encontrados
+
+### 2.1 Máquinas e inventario vacíos según el camino de entrada — **Hecho**
+
+`DataContext` carga las máquinas y el inventario solo cuando alguien llama a `loadEquipment()` o `loadInventory()`, para no retrasar el primer render. Solo «Máquinas», «Inventario», el detalle de orden (inventario) y el detalle de solicitud lo hacían.
+
+Estas 10 pantallas usaban esos datos sin pedirlos, así que llegaban vacíos si no se había pasado antes por «Máquinas» o «Inventario»:
+- detalle y lista de órdenes;
+- nueva orden (`useOrderForm`);
+- detalle y lista de clientes;
+- informes;
+- formulario y detalle de máquina;
+- formulario y detalle de repuesto.
+
+El caso más visible era abrir el enlace directo de una máquina (`/#/equipment/<id>`): se quedaba cargando para siempre.
+
+**Corrección.** Nuevos hooks `useEnsureEquipment()` y `useEnsureInventory()` en `src/context/DataContext.tsx`, llamados en esas 10 pantallas. Se comprobó en el navegador contra producción, como `pl_admin`:
+- el enlace directo a la máquina «Inyectora 180T Engel» pasa de quedarse cargando a mostrarse;
+- el enlace directo a un repuesto también se muestra;
+- no hay errores de consola.
+
+**Regla:** toda pantalla que lea `equipment`, `getEquipmentById`, `inventoryItems` o `getInventoryItemById` de `useData()` debe llamar al hook correspondiente.
+
+### 2.2 Hooks de React llamados de forma condicional — **Hecho**
+
+- `EquipmentDetail.tsx` devolvía el spinner antes de un `useMemo`. Cuando llegaban los datos, el render tenía un hook más, y React falla en ese caso («Rendered more hooks than during the previous render»).
+- `TaskDetailModal.tsx` hacía `return null` antes de 14 hooks. Hoy solo se monta con una tarea, así que no fallaba, pero bastaba un cambio en quien lo usa para romperlo.
+
+Se movió el `useMemo` antes de los `return` y el modal se separó en un envoltorio sin hooks más el contenido. Ahora ESLint vigila esta regla en el CI (§3.1).
+
+## 3. Calidad del código
+
+| # | Hallazgo | Estado |
+|---|---|---|
+| 3.1 | No había ESLint, así que nada vigilaba las reglas de los hooks. Ya hubo un fallo de este tipo en `useOrderForm`, y esta revisión encontró los dos de §2.2. | **Hecho.** `eslint.config.js` con `typescript-eslint` y `react-hooks`, `npm run lint` y un paso «Lint» en el CI. Solo los errores detienen el CI. Quedan 243 avisos para ir bajando: 199 de `any`, 25 de variables sin usar, 13 de dependencias de efectos y 8 de `confirm()`/`prompt()`. |
+| 3.2 | Código muerto: <br>- `uploadImageToStorage`, `deleteImageFromStorage` y `getUsername` en `utils/index.ts`; <br>- `utils/storagePaths.ts`, que apuntaba a buckets que no existen (`user-photos`, `client-photos`); <br>- `completeOrderAndUpdateEquipment` repetida en `DataContext`, donde nadie la usaba (la que se usa es la de `useOrderActions`, validada con Zod); <br>- la dependencia `@google/generative-ai`, sin uso. | **Hecho.** Todo retirado. |
+| 3.3 | Errores menores que señaló ESLint: <br>- bloques `catch` vacíos; <br>- un `@ts-ignore`; <br>- un `useState` sin usar; <br>- un `new Promise(async …)` en `pdfGenerator.ts`; <br>- espacios Unicode en un comentario; <br>- un escape innecesario; <br>- `let` que debían ser `const`. | **Hecho.** |
+| 3.4 | Dos sistemas de avisos: el componente `Toast`, en `AdminPanel` y `CompanyForm`, y `notify`, en el resto. | Pendiente: pasar esos dos a `notify` y borrar `Toast`. |
+| 3.5 | Ocho `confirm()`/`prompt()` del navegador bloquean la pantalla igual que lo hacía `alert()`. | Pendiente: un diálogo de confirmación propio y reutilizable. |
+| 3.6 | Tres piezas distintas para saber si hay conexión: `useOfflineStatus`, `useConnectivityStatus` y `utils/connectivity`. | Pendiente: dejar una sola. |
+| 3.7 | Las Edge Functions se llaman a mano con `fetch` en 8 sitios; solo `update-user-password` aparece en 4 archivos. Además, `adminService` repite `toSnakeCase` en vez de usar `caseConverter`. | Pendiente: un único `callEdgeFunction(nombre, cuerpo)` que ponga el token y traduzca los errores. |
+| 3.8 | Componentes de más de 450 líneas: <br>- `OrderDetail` (567); <br>- `OrderSummaryView` (518); <br>- `EquipmentForm` (493); <br>- `NewOrder` (491); <br>- `CompanyForm` (465). | Pendiente: dividirlos en piezas por sección. |
+| 3.9 | Restos de otras plataformas: <br>- de Firebase: `firestore.rules`, `database.rules.json`, `storage.rules` y `firestore.indexes.json`; <br>- de un despliegue con Docker/Dokploy: `Dockerfile`, `nginx.conf`, `docker-compose.yml` y `README.dokploy.md`, aunque producción va en Vercel; <br>- `directivas/` y `specs/`, probablemente desactualizados. | Pendiente: confirmar con el dueño y borrarlos o moverlos a `docs/archivo/`. |
+| 3.10 | Herramientas de desarrollo con 28 vulnerabilidades altas y 1 crítica: vite, vitest, `@vercel/node`, `vite-plugin-pwa` y sus dependencias. No llegan al navegador, pero sí al equipo y al CI. | Pendiente: actualizar en un PR propio, probando build y PWA. |
+| 3.11 | El CI usa acciones de GitHub sobre Node 20, que GitHub está retirando. | Pendiente: subir `actions/checkout`/`setup-node` y `node-version`. |
+
+## 4. Seguridad de la base de datos (asesor de Supabase)
+
+En el resto, lo comprobado está bien:
+- no hay tablas sin RLS ni políticas `USING (true)`;
+- no hay escrituras permitidas al rol anónimo;
+- las dos tablas con RLS y sin políticas (`assistant_verification_codes`, `password_reset_tokens`) son a propósito: solo las usa la service role.
+
+| # | Hallazgo | Estado |
+|---|---|---|
+| 4.1 | 9 funciones sin `search_path` fijo: `update_updated_at_column`, `support_tickets_touch`, `normalize_company_config`, `default_built_in_tabs`, `assistant_working_hours_valid`, `assistant_service_types_valid`, `request_is_service_role`, `try_parse_date` y `try_parse_time`. | Pendiente: migración con `ALTER FUNCTION … SET search_path = public, pg_temp`, sin tocar los cuerpos. |
+| 4.2 | 13 funciones `SECURITY DEFINER` que puede ejecutar un visitante sin sesión (rol `anon`), entre ellas `admin_impersonate_start`/`_stop` y los helpers `current_*`. Hoy fallan o no hacen nada sin sesión, pero amplían la superficie. | Pendiente: `REVOKE EXECUTE … FROM anon, PUBLIC` y conceder solo a `authenticated`. |
+| 4.3 | La función `seed-demo` está desplegada en producción. Está protegida con la service role, pero no hace falta allí. | Pendiente: borrarla de producción y dejarla solo en el repositorio. |
+| 4.4 | La extensión `pg_net` está instalada en el esquema `public`. | Pendiente, baja prioridad: moverla exige revisar los triggers que la usan. |
+
+## 5. Rendimiento de la base de datos (asesor de Supabase)
+
+Con 808 kB de datos todavía no se nota, pero conviene corregirlo antes de crecer.
+
+| # | Hallazgo | Estado |
+|---|---|---|
+| 5.1 | 8 políticas RLS recalculan `auth.uid()` en cada fila: `users_read`, `notifications_view_own`, `notif_delete_own`, las tres de `push_subscriptions`, `equipment_orders` y `task_participants`. | Pendiente: escribir `(select auth.uid())` para que se calcule una vez por consulta. |
+| 5.2 | `companies` tiene 12 políticas permisivas que se solapan (SELECT y UPDATE). | Pendiente: unificarlas en una política por acción. |
+| 5.3 | 13 claves foráneas sin índice y 14 índices sin uso. | Pendiente: crear los que sirvan a consultas reales y borrar los sobrantes. |
+| 5.4 | La app descarga en cada sesión todas las órdenes, clientes y usuarios de la empresa, con suscripción en tiempo real. Hoy son 284 órdenes. | Pendiente a medio plazo: paginar o acotar por fecha cuando una empresa pase de algunos miles. |
+
+## 6. Mejoras de funcionalidad
+
+Ordenadas por valor para una empresa de mantenimiento industrial:
+
+1. **Inventario real.**
+   - Descontar el stock al cerrar la orden, en una RPC transaccional que lo registre por orden.
+   - Avisar en la campana y por correo cuando un repuesto quede por debajo de su mínimo.
+   - Mostrar el error si falla el guardado de repuestos.
+2. **Mantenimientos preventivos automáticos.** Cuando vence la frecuencia de un equipo, crear la orden preventiva, sin técnico o con el técnico habitual. Hoy solo se avisa.
+3. **Informe al cliente.** Al cerrar la orden, enviarle por correo el PDF con firmas y fotos, que hoy se descarga a mano. Opcional: un enlace de consulta de la orden.
+4. **Costo de cada orden.** Mano de obra (horas por tarifa) más repuestos (ya se guarda `unit_cost_snapshot`), con exportación a Cuenti o a facturación.
+5. **Indicadores.**
+   - Tiempo medio de reparación.
+   - Tiempo de respuesta.
+   - Cumplimiento de preventivos.
+   - Órdenes y horas por técnico.
+   - Equipos con más fallas.
+6. **Alertas por prioridad.** Avisar si una orden «Urgente» o «Alta» lleva X horas sin iniciar.
+7. **Checklists por tipo de equipo.** Hoy los procedimientos son texto libre; con plantillas, el cierre sería guiado y comparable.
+8. **Calendario.** Reprogramar arrastrando y ver la carga de trabajo de cada técnico.
+9. **Pendientes anteriores.**
+   - Adjuntos en tareas, gastos y soporte.
+   - Mensajes leídos en el chat de soporte.
+   - Recordatorios por WhatsApp (requiere cuenta en Twilio).
+
+## 7. Pruebas
+
+| Área | Pruebas / archivos |
+|---|---|
+| `src/utils` | 19 / 31 |
+| `src/services` | 4 / 9 |
+| `src/hooks` | 3 / 17 |
+| `src/context` | 1 / 4 |
+| `src/components` | 6 / 95 |
+| `supabase/functions` | 8 / 37 (solo la lógica de `_shared`) |
+
+Faltan, por orden de valor:
+1. Hooks de datos: `useOrderForm`, `useFileHandler`, `useSupabaseActions` y `useSyncManager`.
+2. Prueba de integración de las Edge Functions: autenticación, CORS y rechazo sin permisos.
+3. Pruebas de extremo a extremo en el CI. Las de Playwright de esta revisión quedaron fuera del repositorio; conviene incorporar los recorridos de entrada, pestañas, enlaces directos y cierre de orden.
+
+## 8. Orden de trabajo propuesto
+
+1. Hecho en esta rama: dompurify, ESLint en el CI, código muerto, hooks condicionales y carga diferida (§1.1, §2, §3.1–3.3).
+2. Inventario real (§1.3 y §6.1).
+3. Endurecimiento y rendimiento de la base (§4.1, §4.2, §4.3 y §5.1–5.3) en una migración con su prueba SQL.
+4. Limpieza de duplicados (§3.4–3.7) y división de componentes grandes (§3.8).
+5. Actualizar las herramientas de desarrollo y el CI (§3.10 y §3.11).
+6. Funcionalidades nuevas según prioridad del negocio (§6.2 en adelante).

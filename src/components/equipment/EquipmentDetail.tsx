@@ -2,7 +2,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { EquipmentStatus } from '../../types';
-import { useData } from '../../context/DataContext';
+import { useData, useEnsureEquipment } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import { useValidatedActions } from '../../hooks/useValidatedActions';
 import { EquipmentSchema } from '../../schemas/equipment.schema';
@@ -22,6 +22,7 @@ import { notify } from '../../utils/notify';
 
 const EquipmentDetail: React.FC = () => {
   const { equipment, clients, deleteItem } = useData();
+  useEnsureEquipment();
   const { updateValidated } = useValidatedActions();
   const { currentUser } = useAuth();
   const { id } = useParams<{ id: string }>();
@@ -37,7 +38,6 @@ const EquipmentDetail: React.FC = () => {
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
   const { 
@@ -112,6 +112,21 @@ const EquipmentDetail: React.FC = () => {
     if (e.target) e.target.value = '';
   };
 
+  // Todos los hooks van antes de cualquier return: con el equipo aún sin cargar
+  // (enlace directo) el primer render devolvía el spinner con un hook menos y React
+  // fallaba al llegar los datos ("Rendered more hooks than during the previous render").
+  const nextMaintenanceInfo = useMemo(() => {
+    if (!item?.lastMaintenanceDate || !item.maintenanceFrequency) return null;
+    const lastDate = new Date(item.lastMaintenanceDate + 'T12:00:00');
+    const nextDate = new Date(lastDate);
+    nextDate.setMonth(nextDate.getMonth() + item.maintenanceFrequency);
+    const today = new Date();
+    today.setHours(0,0,0,0);
+    const diffDays = Math.ceil((nextDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    const textDate = nextDate.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+    return { date: textDate, days: diffDays, isOverdue: diffDays < 0, isWarning: diffDays >= 0 && diffDays <= 30 };
+  }, [item?.lastMaintenanceDate, item?.maintenanceFrequency]);
+
   if (!isNew && !item) return <div className="w-full h-screen flex items-center justify-center"><Loader2 className="animate-spin text-ink-faint" size={40}/></div>;
 
   const getStatusStyle = (status: EquipmentStatus) => {
@@ -142,17 +157,6 @@ const EquipmentDetail: React.FC = () => {
     );
   }
 
-  const nextMaintenanceInfo = useMemo(() => {
-    if (!item?.lastMaintenanceDate || !item.maintenanceFrequency) return null;
-    const lastDate = new Date(item.lastMaintenanceDate + 'T12:00:00');
-    const nextDate = new Date(lastDate);
-    nextDate.setMonth(nextDate.getMonth() + item.maintenanceFrequency);
-    const today = new Date();
-    today.setHours(0,0,0,0);
-    const diffDays = Math.ceil((nextDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-    const textDate = nextDate.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
-    return { date: textDate, days: diffDays, isOverdue: diffDays < 0, isWarning: diffDays >= 0 && diffDays <= 30 };
-  }, [item?.lastMaintenanceDate, item?.maintenanceFrequency]);
 
   return (
     <>

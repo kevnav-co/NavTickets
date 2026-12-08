@@ -55,41 +55,28 @@ const getBrokenImageDataUrl = (): string => {
 
 const BROKEN_IMAGE_PLACEHOLDER = getBrokenImageDataUrl();
 
-const imageToDataUrl = (source: string | Blob): Promise<string> => {
-  return new Promise(async (resolve) => {
-    if (!source) {
-      return resolve('');
-    }
-
-    if (source instanceof Blob) {
-      const reader = new FileReader();
-      reader.onloadend = () => resolve(reader.result as string);
-      reader.onerror = () => resolve(BROKEN_IMAGE_PLACEHOLDER);
-      reader.readAsDataURL(source);
-      return;
-    }
-
-    if (typeof source === 'string') {
-      if (source.startsWith('data:image')) {
-        return resolve(source);
-      }
-      try {
-        // Fotos privadas: pedir un enlace firmado antes de descargarlas.
-        const response = await fetch(await resolveStorageUrl(source));
-        if (!response.ok) throw new Error(`HTTP error ${response.status}`);
-        const blob = await response.blob();
-        const reader = new FileReader();
-        reader.onloadend = () => resolve(reader.result as string);
-        reader.onerror = () => resolve(BROKEN_IMAGE_PLACEHOLDER);
-        reader.readAsDataURL(blob);
-      } catch (error) {
-        console.error(`Error fetching image ${source}:`, error);
-        resolve(BROKEN_IMAGE_PLACEHOLDER);
-      }
-    } else {
-      resolve(BROKEN_IMAGE_PLACEHOLDER);
-    }
+const blobToDataUrl = (blob: Blob): Promise<string> =>
+  new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result as string);
+    reader.onerror = () => resolve(BROKEN_IMAGE_PLACEHOLDER);
+    reader.readAsDataURL(blob);
   });
+
+const imageToDataUrl = async (source: string | Blob): Promise<string> => {
+  if (!source) return '';
+  if (source instanceof Blob) return blobToDataUrl(source);
+  if (typeof source !== 'string') return BROKEN_IMAGE_PLACEHOLDER;
+  if (source.startsWith('data:image')) return source;
+  try {
+    // Fotos privadas: pedir un enlace firmado antes de descargarlas.
+    const response = await fetch(await resolveStorageUrl(source));
+    if (!response.ok) throw new Error(`HTTP error ${response.status}`);
+    return blobToDataUrl(await response.blob());
+  } catch (error) {
+    console.error(`Error fetching image ${source}:`, error);
+    return BROKEN_IMAGE_PLACEHOLDER;
+  }
 };
 
 interface PdfGeneratorParams {
@@ -154,7 +141,7 @@ export const generateServiceActa = async (
 
     const tableStyles: any = { theme: 'grid', headStyles: { fillColor: [230, 230, 230], textColor: 40, fontStyle: 'bold', halign: 'center', lineWidth: 0.1, lineColor: 150 }, bodyStyles: { textColor: 50, lineWidth: 0.1, lineColor: 200 }, styles: { fontSize: 8.5, cellPadding: 2, halign: 'center' }, margin: { left: margin, right: margin } };
     
-    autoTable(doc, { ...tableStyles, startY: lastY, head: [['EQUIPO', 'TENSIÓN', 'GARANTÍA']], body: selectedEquips.map(e => { let warrantyText = order.warrantyExpiration ? new Date(order.warrantyExpiration + 'T00:00:00').toLocaleDateString('es-CO') : 'N/A'; return [e.name.toUpperCase(), e.voltage || 'N/A', warrantyText]; }) });
+    autoTable(doc, { ...tableStyles, startY: lastY, head: [['EQUIPO', 'TENSIÓN', 'GARANTÍA']], body: selectedEquips.map(e => { const warrantyText = order.warrantyExpiration ? new Date(order.warrantyExpiration + 'T00:00:00').toLocaleDateString('es-CO') : 'N/A'; return [e.name.toUpperCase(), e.voltage || 'N/A', warrantyText]; }) });
     lastY = (doc as any).lastAutoTable.finalY;
 
     autoTable(doc, { ...tableStyles, startY: lastY, head: [['FECHA', 'INICIO', 'FIN', 'DURACIÓN']], body: [[order.scheduledDate ? new Date(order.scheduledDate + 'T12:00:00').toLocaleDateString('es-CO') : 'N/A', formatIsoToTime(order.startTime), formatIsoToTime(order.endTime), calculateDuration(order.startTime, order.endTime)]] });
@@ -253,7 +240,9 @@ export const generateServiceActa = async (
 
     const drawSig = (title: string, name: string, id: string, sigImg: string | null, x: number) => {
       doc.setFont('helvetica', 'normal').setFontSize(8).setTextColor(100).text(title, x, finalY);
-      if (sigImg) try { doc.addImage(sigImg, 'JPEG', x, finalY + 2, 40, 15, undefined, 'FAST') } catch (_) {};
+      if (sigImg) {
+        try { doc.addImage(sigImg, 'JPEG', x, finalY + 2, 40, 15, undefined, 'FAST'); } catch { /* firma ilegible: se deja la línea vacía */ }
+      }
       doc.setLineWidth(0.2).setDrawColor(100).line(x, finalY + 22, x + 80, finalY + 22);
       doc.setFont('helvetica', 'bold').setFontSize(8.5).setTextColor(40).text(name.toUpperCase(), x, finalY + 26);
       doc.setFont('helvetica', 'normal').text(`C.C. ${id}`, x, finalY + 30);

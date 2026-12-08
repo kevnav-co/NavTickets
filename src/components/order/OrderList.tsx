@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { OrderStatus, ServiceOrder, User } from '../../types';
 import { useAuth } from '../../context/AuthContext';
-import { useData } from '../../context/DataContext';
+import { useData, useEnsureEquipment } from '../../context/DataContext';
 import { getWarrantyInfo } from '../../utils/warranty';
 import { Search, Calendar, ChevronRight, Plus, Cog, LayoutGrid, LayoutList, Building2, Filter, HardHat, Clock, TriangleAlert, ShieldCheck } from 'lucide-react';
 import PERMISSIONS, { hasPermission, ROLES } from '../../permissions';
@@ -21,6 +21,7 @@ const OrderList: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { clients, equipment, users } = useData();
+  useEnsureEquipment();
   const { currentUser } = useAuth();
 
   const [activeTab, setActiveTab] = useState<OrderStatus | 'All' | 'Warranty'>(OrderStatus.PENDING);

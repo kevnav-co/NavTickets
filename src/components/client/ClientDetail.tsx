@@ -2,7 +2,7 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Equipment, OrderStatus } from '../../types';
-import { useData } from '../../context/DataContext';
+import { useData, useEnsureEquipment } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import {
   ChevronLeft, Building2, Phone, MapPin, Mail, Trash2, Edit3, Navigation, Cog,
@@ -14,6 +14,7 @@ import { notify } from '../../utils/notify';
 
 const ClientDetail: React.FC = () => {
   const { clients, equipment, orders, deleteItem } = useData();
+  useEnsureEquipment();
   const { currentUser } = useAuth();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();

@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { OrderStatus } from '../../types';
 import { Search, Building2, UserPlus, Phone, MapPin, LayoutGrid, LayoutList, RefreshCw } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { useData } from '../../context/DataContext';
+import { useData, useEnsureEquipment } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import { useCompany } from '../../context/CompanyContext';
 import PERMISSIONS, { hasPermission } from '../../permissions';
@@ -67,6 +67,7 @@ const ClientCardList: React.FC<{ client: any; onClick: () => void }> = React.mem
 const ClientManager: React.FC = () => {
   const navigate = useNavigate();
   const { clients, orders, equipment } = useData();
+  useEnsureEquipment();
   const { currentUser } = useAuth();
   const { company } = useCompany();
   const [searchTerm, setSearchTerm] = useState('');

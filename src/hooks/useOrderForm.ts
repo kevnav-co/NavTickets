@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import { ServiceOrder, OrderStatus, User } from '../types';
-import { useData } from '../context/DataContext';
+import { useData, useEnsureEquipment } from '../context/DataContext';
 import { useAuth } from '../context/AuthContext';
 import { useValidatedActions } from './useValidatedActions';
 import { ServiceOrderSchema } from '../schemas/order.schema';
@@ -32,6 +32,7 @@ const initialFormData = {
 
 export const useOrderForm = () => {
   const { clients, equipment, users, orders } = useData();
+  useEnsureEquipment();
   const { addValidated, updateValidated } = useValidatedActions();
   const { currentUser } = useAuth();
   const navigate = useNavigate();
@@ -150,7 +151,7 @@ export const useOrderForm = () => {
     if (TIME_REGEX.test(formData.time) && TIME_REGEX.test(formData.duration)) {
       const [sh, sm] = formData.time.split(':').map(Number);
       const [dh, dm] = formData.duration.split(':').map(Number);
-      let totalM = (sh * 60 + sm) + (dh * 60 + dm);
+      const totalM = (sh * 60 + sm) + (dh * 60 + dm);
       return `${(Math.floor(totalM / 60) % 24).toString().padStart(2, '0')}:${(totalM % 60).toString().padStart(2, '0')}`;
     }
     return '--:--';

@@ -204,7 +204,9 @@ self.addEventListener('push', (event: PushEvent) => {
     try {
       const text = event.data?.text();
       if (text) body = text;
-    } catch { }
+    } catch {
+      // Cuerpo no legible como texto: se muestra el aviso por defecto.
+    }
   }
 
   if (url === '/' && path !== '/') {

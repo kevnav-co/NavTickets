@@ -31,6 +31,9 @@ jobs:
       - name: Type-check
         run: npx tsc --noEmit -p .
 
+      - name: Lint (ESLint; solo los errores detienen el CI)
+        run: npm run lint
+
       - name: Tests
         run: npm test
 
