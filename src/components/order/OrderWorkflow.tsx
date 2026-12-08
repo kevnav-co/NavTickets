@@ -191,7 +191,12 @@ const OrderWorkflow: React.FC = () => {
 
   const handleRemoveInventoryLine = useCallback(async (line: OrderInventoryLine) => {
     if (!order || !line.id) return;
-    await deleteItem('order_inventory_lines', line);
+    try {
+      await deleteItem('order_inventory_lines', line);
+    } catch (err) {
+      console.error('Error quitando repuesto:', err);
+      setNotification({ show: true, title: 'Error', message: 'No se pudo quitar el repuesto. Revisa la conexión e inténtalo de nuevo.' });
+    }
   }, [order, deleteItem]);
 
   const handleGeneratePDF = useCallback(async (action: 'download' | 'share' | 'view') => {

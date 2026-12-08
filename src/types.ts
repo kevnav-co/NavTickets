@@ -65,6 +65,20 @@ export interface InventoryItem {
   updatedAt?: string;
 }
 
+// Movimiento de stock causado por una orden (tabla inventory_movements, migración 055).
+export interface InventoryMovement {
+  id: string;
+  companyId: string;
+  inventoryItemId: string;
+  quantityDelta: number;
+  quantityAfter: number;
+  reason: 'order_line_added' | 'order_line_changed' | 'order_line_removed';
+  orderId?: string | null;
+  orderNumber?: number | null;
+  actorAuthId?: string | null;
+  createdAt: string;
+}
+
 // Línea de repuesto usada en una orden (tabla M:N order_inventory_lines).
 export interface OrderInventoryLine {
   id?: string;

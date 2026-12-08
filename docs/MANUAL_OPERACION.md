@@ -708,6 +708,47 @@ La respuesta resume lo hecho: `maintenance`, `warranty` y `emails` (`sent`, `fai
 
 Pruebas: `supabase/functions/_shared/reminders/reminderEmail.test.ts`.
 
+## 10.12 Inventario real: descuento de stock e historial (migración 055)
+
+**Antes.** Las líneas de repuestos de una orden (`order_inventory_lines`) solo registraban qué se usó: el stock
+se llevaba a mano y no había aviso de stock bajo.
+
+**Cómo funciona ahora**, todo en la base con triggers (`supabase/migrations/055_inventory_stock_movements.sql`):
+
+| Acción en la orden | Efecto en el stock |
+|---|---|
+| Registrar un repuesto | Baja la cantidad registrada |
+| Cambiar la cantidad | Ajusta solo la diferencia |
+| Cambiar el repuesto de la línea | Devuelve al anterior y descuenta del nuevo |
+| Quitar el repuesto, o borrar la orden | Devuelve la cantidad |
+| Reenvío de la cola sin conexión (mismo dato) | Nada: no descuenta dos veces |
+
+- Cada cambio queda en **`inventory_movements`**: repuesto, cantidad (negativa = salida), saldo resultante, orden (id y número, que se conserva aunque se borre la orden), autor y fecha. Es de solo lectura para la app: lo escriben los triggers.
+- El detalle de cada repuesto muestra sus últimos 30 movimientos.
+- El descuento lo hace la base (`SECURITY DEFINER`), así que vale también para el técnico, que registra repuestos pero no puede editar el stock a mano.
+- El stock **puede quedar negativo**: el repuesto ya se usó en campo, y el número negativo indica que el inventario no cuadra y hay que ajustarlo.
+- El selector de repuestos de la orden muestra cuánto quedará («Quedarán N», en ámbar si queda bajo el mínimo) o «No alcanza: faltan N».
+
+**Aviso de stock bajo.**
+- Cuando un repuesto con mínimo (`low_stock_threshold` > 0) **cruza** ese mínimo, llega un aviso a la campana de los usuarios admin y aux_admin de la empresa, con enlace al repuesto.
+- No se repite mientras siga bajo el mínimo.
+- No salta para los repuestos que ya estaban bajo el mínimo antes de la migración: el 08/12/2026 eran 50 de 103.
+
+**Datos anteriores.** Las 233 líneas registradas antes de la 055 no se descontaron: ese stock se ajustaba a mano.
+El descuento empieza con las líneas nuevas. Conviene hacer un conteo físico y corregir las cantidades desde
+Inventario → Editar.
+
+**Aplicada en producción el 08/12/2026**, en una transacción con su registro en `schema_migrations`. Verificación
+dentro de una transacción no confirmada, para no tocar datos:
+- el técnico `pl_tec1` registró 2 «Moldes de inyección (set 4)» en la orden #46;
+- el stock pasó de 4 a 2, con el movimiento `-2 / order_line_added / orden #46` y el técnico como autor;
+- al cruzar el mínimo (2) saltó el aviso a admin y aux_admin;
+- tras deshacer la transacción, el stock volvió a 4, sin movimientos ni avisos.
+
+El frontend (historial y avisos del selector) queda pendiente de desplegar: el token de Vercel no es válido.
+
+Prueba SQL: `supabase/tests/inventory_rls.sql` (18 comprobaciones).
+
 ## 11. Diferencias conocidas entre el repositorio y la base de producción (18/11/2026)
 
 `supabase_migrations.schema_migrations` no es una fuente fiable del esquema real: varias migraciones
