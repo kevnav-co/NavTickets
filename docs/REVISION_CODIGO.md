@@ -33,7 +33,7 @@ También aparecieron un aviso de seguridad que iba a poner rojo el CI y una list
 |---|---|---|
 | 1.1 | `dompurify` 3.4.17, que llega con `jspdf`, tiene una vulnerabilidad alta (GHSA-qm7q-q8h9-jg8q). El CI exige 0 vulnerabilidades altas en las dependencias de producción, así que el próximo PR habría salido rojo. El riesgo real era bajo: la app no usa `jspdf.html()`. | **Hecho.** Fijado en 3.5.0 con `overrides` en `package.json`. No se usó la 3.5.1 porque tenía 6 días. |
 | 1.2 | Despliegues bloqueados: el token de Vercel guardado en el entorno ya no es válido (Vercel responde «User not found»). El PR #24, que separa por empresa la caché sin conexión, sigue sin desplegar. | **Del dueño:** generar un token nuevo o desplegar con `npm run deploy`. |
-| 1.3 | Usar repuestos en una orden no descuenta el stock y no hay aviso de stock bajo, solo un color en la lista. Además, si falla el guardado de repuestos (`OrderWorkflow.tsx`, `handleInventoryLinesSave`), el error solo va a la consola. | **Pendiente.** Ver §6.1. |
+| 1.3 | Usar repuestos en una orden no descuenta el stock y no hay aviso de stock bajo, solo un color en la lista. Quitar un repuesto de la orden no tenía manejo de errores. (Corrección: el fallo al guardar repuestos sí se mostraba en un modal.) | **Hecho** (08/12/2026, migración 055, manual §10.12). |
 | 1.4 | El usuario `superadmin` usa la misma clave que la demo, y la protección de Supabase Auth contra claves filtradas está apagada. | **Del dueño:** cambiar la clave y activar «Leaked password protection» en Authentication → Settings. |
 
 ## 2. Fallos funcionales encontrados
@@ -111,7 +111,7 @@ Con 808 kB de datos todavía no se nota, pero conviene corregirlo antes de crece
 
 Ordenadas por valor para una empresa de mantenimiento industrial:
 
-1. **Inventario real.**
+1. **Inventario real** — **Hecho** (migración 055, manual §10.12).
    - Descontar el stock al cerrar la orden, en una RPC transaccional que lo registre por orden.
    - Avisar en la campana y por correo cuando un repuesto quede por debajo de su mínimo.
    - Mostrar el error si falla el guardado de repuestos.
@@ -151,7 +151,7 @@ Faltan, por orden de valor:
 ## 8. Orden de trabajo propuesto
 
 1. Hecho en esta rama: dompurify, ESLint en el CI, código muerto, hooks condicionales y carga diferida (§1.1, §2, §3.1–3.3).
-2. Inventario real (§1.3 y §6.1).
+2. Hecho: inventario real (§1.3 y §6.1), migración 055 aplicada en producción el 08/12/2026.
 3. Endurecimiento y rendimiento de la base (§4.1, §4.2, §4.3 y §5.1–5.3) en una migración con su prueba SQL.
 4. Limpieza de duplicados (§3.4–3.7) y división de componentes grandes (§3.8).
 5. Actualizar las herramientas de desarrollo y el CI (§3.10 y §3.11).
