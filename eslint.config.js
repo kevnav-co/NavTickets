@@ -22,9 +22,8 @@ export default tseslint.config(
     rules: {
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
-      // alert() ya está prohibido (test de notify); confirm()/prompt() quedan como aviso hasta
-      // reemplazarlos por un diálogo propio.
-      'no-alert': 'warn',
+      // alert(), confirm() y prompt(): usar notify y confirmDialog/promptDialog.
+      'no-alert': 'error',
       '@typescript-eslint/no-explicit-any': 'warn',
       '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
     },

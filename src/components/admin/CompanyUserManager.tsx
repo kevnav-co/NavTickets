@@ -10,6 +10,7 @@ import { User } from '../../types';
 import { CompanyConfig } from '../../types/company';
 import * as adminService from '../../services/adminService';
 import { notify } from '../../utils/notify';
+import { confirmDialog } from '../../utils/dialog';
 
 interface CompanyUserManagerProps {
   companyId: string;
@@ -111,7 +112,7 @@ const CompanyUserManager: React.FC<CompanyUserManagerProps> = ({ companyId, onBa
   };
 
   const handleDeleteUser = async (userId: string, userName: string) => {
-    if (!window.confirm(`¿Eliminar al usuario "${userName}"? Esta acción no se puede deshacer.`)) return;
+    if (!(await confirmDialog({ message: `¿Eliminar al usuario "${userName}"? Esta acción no se puede deshacer.`, danger: true }))) return;
     try {
       await adminService.adminDeleteUser(userId);
       setUsers(prev => prev.filter(u => u.id !== userId));

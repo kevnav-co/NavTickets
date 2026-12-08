@@ -6,10 +6,11 @@ import { Loader2, Navigation, RefreshCw, Layers, Check, WifiOff } from 'lucide-r
 import { getCachedGps, setCachedGps } from '../../utils/index';
 import { useData } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
-import { useOfflineStatus } from '../../hooks/useOfflineStatus';
+import { useConnectivityStatus } from '../../hooks/useConnectivityStatus';
 import PERMISSIONS, { hasPermission, ROLES } from '../../permissions';
 import { el, escapeHtml } from '../../utils/html';
 import { notify } from '../../utils/notify';
+import { confirmDialog } from '../../utils/dialog';
 
 // NOTE: Leaflet and its CSS are now loaded dynamically in a useEffect hook.
 
@@ -17,7 +18,7 @@ const ClientMap: React.FC = () => {
   const navigate = useNavigate();
   const { clients, orders, users, updateItem } = useData();
   const { currentUser } = useAuth();
-  const { isOnline } = useOfflineStatus();
+  const { isOnline } = useConnectivityStatus();
 
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const leafletRef = useRef<any>(null); // To store the dynamically imported Leaflet module
@@ -285,7 +286,7 @@ const ClientMap: React.FC = () => {
       notify.info("Todos los clientes con dirección ya tienen ubicación válida.");
       return;
     }
-    if (!window.confirm(`Se encontraron ${clientsToUpdate.length} clientes sin coordenadas. ¿Deseas geolocalizarlos automáticamente? Esta acción puede tardar y consume recursos.`)) return;
+    if (!(await confirmDialog({ title: 'Geolocalizar clientes', message: `Se encontraron ${clientsToUpdate.length} clientes sin coordenadas. ¿Deseas geolocalizarlos automáticamente? Esta acción puede tardar y consume recursos.`, confirmLabel: 'Geolocalizar' }))) return;
 
     setIsUpdating(true);
     try {

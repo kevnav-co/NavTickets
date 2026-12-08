@@ -18,6 +18,7 @@ import ImageModal from '../ui/ImageModal';
 import { useCollection } from '../../hooks/useCollection';
 import PERMISSIONS, { hasPermission } from '../../permissions';
 import { deleteOrderEvidenceFiles } from '../../services/data';
+import { confirmDialog } from '../../utils/dialog';
 
 const OrderWorkflow: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -102,7 +103,7 @@ const OrderWorkflow: React.FC = () => {
   }, [order, completeOrderAndUpdateEquipment, navigate]);
 
   const handleDeleteOrderAndImages = useCallback(async () => {
-    if (!order || !window.confirm('¿Estás seguro de que quieres eliminar esta orden? Esta acción es irreversible y borrará todos los datos y fotos asociadas.')) return;
+    if (!order || !(await confirmDialog({ title: 'Eliminar orden', message: 'Esta acción es irreversible: borrará la orden con todos sus datos y fotos.', danger: true }))) return;
     setIsDeleting(true);
     try {
       await deleteItem('orders', order.id);

@@ -9,6 +9,7 @@ import {
 import { Task, User } from '../../types';
 import TextareaAutosize from 'react-textarea-autosize';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
+import { confirmDialog } from '../../utils/dialog';
 
 const getReminderDate = (type: 'later' | 'tomorrow' | 'next-week') => {
     const now = new Date();
@@ -205,9 +206,9 @@ const TaskDetailModalContent = ({
     return d.toLocaleDateString('es-ES', { weekday: 'short' });
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
       if (!canEditMainFields) return;
-      if (window.confirm("¿Seguro que quieres eliminar esta tarea?")) {
+      if (await confirmDialog({ message: '¿Seguro que quieres eliminar esta tarea?', danger: true })) {
           onDelete(task.id);
           window.localStorage.removeItem(localStorageKey);
           onClose();

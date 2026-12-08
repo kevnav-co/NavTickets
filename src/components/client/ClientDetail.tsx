@@ -11,6 +11,7 @@ import {
 import PERMISSIONS, { hasPermission } from '../../permissions';
 import StorageImage from '../ui/StorageImage';
 import { notify } from '../../utils/notify';
+import { confirmDialog } from '../../utils/dialog';
 
 const ClientDetail: React.FC = () => {
   const { clients, equipment, orders, deleteItem } = useData();
@@ -74,7 +75,7 @@ const ClientDetail: React.FC = () => {
   
   const handleDelete = async () => {
     if (!permissions.canDeleteClient) return notify.error('No tienes permiso.');
-    if (window.confirm('¿Seguro que quieres eliminar este cliente?')) {
+    if (await confirmDialog({ message: '¿Seguro que quieres eliminar este cliente?', danger: true })) {
       await deleteItem('clients', client.id);
       navigate('/clients');
     }

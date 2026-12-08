@@ -12,6 +12,7 @@ import { blobToBase64 } from '../utils/blobConverter';
 import { useConnectivityStatus } from './useConnectivityStatus';
 import { storageObjectFromPublicUrl } from '../utils/storagePath';
 import { notify } from '../utils/notify';
+import { confirmDialog } from '../utils/dialog';
 
 const TIME_REGEX = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
 const today = new Date().toISOString().split('T')[0];
@@ -237,7 +238,7 @@ export const useOrderForm = () => {
 
   const removeEvidence = useCallback(async (evidenceToRemove: string | Blob) => {
     if (loadingMessage) return;
-    if (!window.confirm('¿Seguro que quieres eliminar esta imagen?')) return;
+    if (!(await confirmDialog({ message: '¿Seguro que quieres eliminar esta imagen?', danger: true }))) return;
     setInitialEvidence(prev => prev.filter(item => item !== evidenceToRemove));
     if (typeof evidenceToRemove === 'string' && storageObjectFromPublicUrl(evidenceToRemove)) {
       removedEvidenceRef.current.push(evidenceToRemove);
