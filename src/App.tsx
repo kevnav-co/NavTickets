@@ -16,7 +16,7 @@ import ForgotPassword from './components/auth/ForgotPassword';
 import ResetPassword from './components/auth/ResetPassword';
 import { ForcePasswordChange } from './components/auth/ForcePasswordChange';
 import { CompanySuspended } from './components/auth/CompanySuspended';
-import { useOfflineStatus } from './hooks/useOfflineStatus';
+import { useConnectivityStatus } from './hooks/useConnectivityStatus';
 import { useBackgroundSync } from './hooks/useBackgroundSync';
 import { RefreshCw, Save } from 'lucide-react';
 import { LoadingFallback } from './components/ui/LoadingFallback';
@@ -71,11 +71,12 @@ const RouteWithLayout: React.FC<{ title: string; children: React.ReactNode }> = 
 function App() {
   // CONTEXT HOOKS
   const { currentUser, loading: authLoading } = useAuth();
-  const { loading: dataLoading, users, updateItem } = useData();
+  const { loading: dataLoading, users, updateItem, isSyncing } = useData();
   const { isModalOpen, closeModal } = useModal();
   
   // LOCAL UI STATE
-  const { isOnline, isSyncing } = useOfflineStatus();
+  // isSyncing sale de la cola sin conexión (useSyncManager vía DataContext).
+  const { isOnline } = useConnectivityStatus();
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installBannerOpen, setInstallBannerOpen] = useState(false);
 

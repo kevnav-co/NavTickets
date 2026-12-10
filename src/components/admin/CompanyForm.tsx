@@ -4,7 +4,6 @@ import { CompanyTheme, CompanyFeatures, CompanyAuth, TabConfig } from '../../typ
 import { DEFAULT_BUILT_IN_TABS } from '../../types/company';
 import * as adminService from '../../services/adminService';
 import { useAuth } from '../../context/AuthContext';
-import Toast from '../ui/Toast';
 import InfoTip from '../ui/InfoTip';
 import { safeUrl } from '../../utils/html';
 import ThemeSection from './company/ThemeSection';
@@ -71,7 +70,6 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ companyId, onSaved, onCancel 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{ name?: string; slug?: string; admin?: string; tabs?: string }>({});
-  const [saveErrorToast, setSaveErrorToast] = useState<string | null>(null);
   const [uploading, setUploading] = useState<'logo' | 'icon' | 'logoWhite' | 'favicon' | null>(null);
 
   const nameRef = useRef<HTMLInputElement>(null);
@@ -178,13 +176,12 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ companyId, onSaved, onCancel 
 
     if (Object.keys(newErrors).length > 0) {
       setFieldErrors(newErrors);
-      setSaveErrorToast(Object.values(newErrors)[0]);
+      notify.error(Object.values(newErrors)[0]);
       if (newErrors.name) nameRef.current?.focus();
       return;
     }
 
     setFieldErrors({});
-    setSaveErrorToast(null);
 
     const resolvedSlug = slug.trim().toLowerCase() || slugify(name.trim());
     setSaving(true);
@@ -224,7 +221,7 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ companyId, onSaved, onCancel 
     } catch (err) {
       console.error('[AdminForm] Error saving company:', err);
       const detail = err instanceof Error ? err.message : 'error desconocido';
-      setSaveErrorToast(`No se pudo guardar la empresa: ${detail}`);
+      notify.error(`No se pudo guardar la empresa: ${detail}`);
     } finally {
       setSaving(false);
     }
@@ -240,7 +237,6 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ companyId, onSaved, onCancel 
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-20">
-      <Toast message={saveErrorToast} variant="error" onDismiss={() => setSaveErrorToast(null)} />
 
       {error && (
         <div className="p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2 text-sm text-red-700">

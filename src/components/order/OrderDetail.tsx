@@ -15,6 +15,7 @@ import { blobToBase64 } from '../../utils/blobConverter';
 import { useSupabaseStorage } from '../../hooks/useSupabaseStorage';
 import SeguimientoTimeline from './SeguimientoTimeline';
 import { notify } from '../../utils/notify';
+import { promptDialog } from '../../utils/dialog';
 
 const ConfirmationModal = ({ message, onConfirm, onCancel }: { message: string, onConfirm: () => void, onCancel: () => void }) => (
   <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-black/60 backdrop-blur-sm">
@@ -263,7 +264,7 @@ const OrderDetail: React.FC<Props> = ({
 
   const handleEditServiceName = async () => {
     if (currentUser?.role !== 'admin') return;
-    const newServiceName = prompt('Editar Concepto de Servicio', order.serviceName);
+    const newServiceName = await promptDialog({ title: 'Editar concepto de servicio', label: 'Concepto', initialValue: order.serviceName, maxLength: 200 });
     if (newServiceName && newServiceName.trim() !== '' && newServiceName !== order.serviceName) {
       try {
         await onUpdateOrder({
