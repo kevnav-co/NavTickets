@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ServiceOrder, OrderStatus } from '../../types';
 import { format } from 'date-fns';
+import { formatDuration } from '../../utils/orderTiming';
 
 interface LiveTimerProps {
   order: ServiceOrder;
@@ -30,13 +31,6 @@ const LiveTimer: React.FC<LiveTimerProps> = ({ order, isWarranty }) => {
     return () => clearInterval(interval);
   }, [relevantStartTime, status]);
 
-  const formatDuration = (ms: number) => {
-    const totalSeconds = Math.floor(ms / 1000);
-    const h = Math.floor(totalSeconds / 3600);
-    const m = Math.floor((totalSeconds % 3600) / 60);
-    const s = totalSeconds % 60;
-    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-  };
   
   const getDurationText = () => {
       if (isWarranty) return '01:00'; // Default warranty duration

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { getWarrantyInfo } from './warranty';
+import { getWarrantyInfo, warrantyReopenUpdate } from './warranty';
 import { OrderStatus } from '../types';
 
 describe('warrantyUtils', () => {
@@ -82,5 +82,26 @@ describe('warrantyUtils', () => {
     const info = getWarrantyInfo(order);
     // En Colombia aún es 23, por lo que vence hoy.
     expect(info?.text).toBe('Vence Hoy');
+  });
+});
+
+describe('warrantyReopenUpdate', () => {
+  it('reabre la orden con un trabajo de garantía nuevo para el mismo técnico', () => {
+    const now = new Date(2026, 11, 5, 8, 4);
+    const previous = { reopenedAt: '2026-11-01T10:00:00Z', endTime: '2026-11-01T12:00:00Z' };
+    const update = warrantyReopenUpdate({ technicianId: 'tec-1', warrantyJobs: [previous] }, now);
+
+    expect(update.status).toBe(OrderStatus.OPEN);
+    expect(update.isUnderWarrantyReview).toBe(true);
+    expect(update.scheduledDate).toBe('2026-12-05');
+    expect(update.timeSlot).toBe('08:04');
+    expect(update.warrantyJobs).toHaveLength(2);
+    expect(update.warrantyJobs?.[0]).toBe(previous);
+    expect(update.warrantyJobs?.[1]).toMatchObject({
+      reopenedAt: now.toISOString(),
+      technicianId: 'tec-1',
+      endTime: null,
+      tasksPerformed: [],
+    });
   });
 });

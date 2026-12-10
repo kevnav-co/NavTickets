@@ -77,3 +77,37 @@ export const getWarrantyInfo = (order: Partial<ServiceOrder>): { expired: boolea
   if (diffDays === 1) return { expired: false, text: 'Vence Mañana' };
   return { expired: false, text: `${diffDays} días` };
 };
+
+/**
+ * Cambios para reabrir una orden cerrada por garantía: vuelve a «En Progreso», queda
+ * programada para hoy a la hora actual (hora local) y suma un trabajo de garantía vacío
+ * asignado al mismo técnico.
+ */
+export const warrantyReopenUpdate = (
+  order: Pick<ServiceOrder, 'technicianId' | 'warrantyJobs'>,
+  now: Date = new Date(),
+): Partial<ServiceOrder> => {
+  const startedAt = now.toISOString();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return {
+    status: OrderStatus.OPEN,
+    isUnderWarrantyReview: true,
+    warrantyStartTime: startedAt,
+    scheduledDate: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
+    timeSlot: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
+    warrantyJobs: [
+      ...(order.warrantyJobs || []),
+      {
+        reopenedAt: startedAt,
+        technicianId: order.technicianId,
+        startTime: startedAt,
+        endTime: null,
+        tasksPerformed: [],
+        additionalComments: '',
+        evidenceImages: [],
+        clientSignature: null,
+        technicianSignature: null,
+      },
+    ],
+  };
+};
