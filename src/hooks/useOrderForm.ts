@@ -31,6 +31,10 @@ const initialFormData = {
   warrantyPeriod: 90,
 };
 
+/** Datos del formulario de nueva orden / edición de orden. */
+export type OrderFormData = typeof initialFormData;
+export type OrderPriority = OrderFormData['priority'];
+
 export const useOrderForm = () => {
   const { clients, equipment, users, orders } = useData();
   useEnsureEquipment();

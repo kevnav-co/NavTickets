@@ -123,6 +123,9 @@ Technician location updates every 10 minutes (`GPS_UPDATE_INTERVAL` in `App.tsx`
 | `useOrderActions` | `src/hooks/useOrderActions.ts` | Complex order operations (close, reopen warranty) |
 | `useFileHandler` | `src/hooks/useFileHandler.ts` | Manages evidence files (photos) with online/offline support |
 | `useWebPush` | `src/hooks/useWebPush.ts` | Web Push notifications (VAPID) |
+| `useOrderClosingDraft` | `src/hooks/useOrderClosingDraft.ts` | Borrador del cierre de una orden en curso (localStorage + `saveDraft` en la orden; en garantía, el último `warrantyJobs`) |
+| `useWarrantyEvidence` | `src/hooks/useWarrantyEvidence.ts` | Fotos del trabajo de garantía: sube con conexión, base64 sin ella; borra el archivo después de quitarlo de la orden |
+| `useSpeechDictation` | `src/hooks/useSpeechDictation.ts` | Dictado por voz (Web Speech API, es-ES) de los formularios |
 
 ### Key Services
 
@@ -146,6 +149,9 @@ Technician location updates every 10 minutes (`GPS_UPDATE_INTERVAL` in `App.tsx`
 | `src/utils/imageCompression.ts` | Browser-side image compression |
 | `src/utils/gpsCache.ts` | GPS coordinate caching |
 | `src/utils/date.ts` | Date formatting helpers |
+| `src/utils/orderTiming.ts` | Duración, fechas de la orden, aviso de inicio adelantado/tardío y edición de una orden cerrada (`applyOrderEdit`) |
+| `src/utils/equipmentForm.ts` | Siguiente S/N libre, próximo mantenimiento y estilos de estado de una máquina |
+| `src/utils/companyForm.ts` | Validación del formulario de empresa, `slugify` y orden de pestañas |
 
 ### Environment Variables
 

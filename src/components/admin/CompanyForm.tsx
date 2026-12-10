@@ -1,15 +1,17 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Save, Shield, AlertTriangle, Building2 } from 'lucide-react';
+import { Save, AlertTriangle } from 'lucide-react';
 import { CompanyTheme, CompanyFeatures, CompanyAuth, TabConfig } from '../../types/company';
 import { DEFAULT_BUILT_IN_TABS } from '../../types/company';
 import * as adminService from '../../services/adminService';
 import { useAuth } from '../../context/AuthContext';
-import InfoTip from '../ui/InfoTip';
-import { safeUrl } from '../../utils/html';
 import ThemeSection from './company/ThemeSection';
 import FeaturesSection from './company/FeaturesSection';
-import TabsEditor, { ALL_ROLES, ROLE_LABELS } from './company/TabsEditor';
+import TabsEditor from './company/TabsEditor';
+import GeneralInfoSection from './company/GeneralInfoSection';
+import InitialAdminSection from './company/InitialAdminSection';
+import AuthSection from './company/AuthSection';
 import { notify } from '../../utils/notify';
+import { CompanyFormErrors, moveTab as moveTabAt, slugify, themeFieldForImage, validateCompanyForm } from '../../utils/companyForm';
 
 interface CompanyFormProps {
   companyId: string | null;
@@ -30,10 +32,6 @@ const EMPTY_TAB: TabConfig = {
   roles: ['technician', 'supervisor', 'admin'],
   requiresOnline: false,
 };
-
-function slugify(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-}
 
 const CompanyForm: React.FC<CompanyFormProps> = ({ companyId, onSaved, onCancel }) => {
   const isEditMode = !!companyId;
@@ -69,11 +67,10 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ companyId, onSaved, onCancel 
   const [loading, setLoading] = useState(isEditMode);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<{ name?: string; slug?: string; admin?: string; tabs?: string }>({});
+  const [fieldErrors, setFieldErrors] = useState<CompanyFormErrors>({});
   const [uploading, setUploading] = useState<'logo' | 'icon' | 'logoWhite' | 'favicon' | null>(null);
 
   const nameRef = useRef<HTMLInputElement>(null);
-  const slugRef = useRef<HTMLInputElement>(null);
 
   // Load existing company data
   useEffect(() => {
@@ -121,14 +118,8 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ companyId, onSaved, onCancel 
   }, []);
 
   const moveTab = useCallback((index: number, direction: -1 | 1) => {
-    const newIndex = index + direction;
-    if (newIndex < 0 || newIndex >= tabs.length) return;
-    setTabs(prev => {
-      const updated = [...prev];
-      [updated[index], updated[newIndex]] = [updated[newIndex], updated[index]];
-      return updated.map((t, i) => ({ ...t, order: i }));
-    });
-  }, [tabs.length]);
+    setTabs(prev => moveTabAt(prev, index, direction));
+  }, []);
 
   const updateTab = useCallback((tabId: string, updates: Partial<TabConfig>) => {
     setTabs(prev => prev.map(t => t.id === tabId ? { ...t, ...updates } : t));
@@ -144,8 +135,7 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ companyId, onSaved, onCancel 
     setUploading(type);
     try {
       const url = await adminService.uploadCompanyImage(file, targetId, type);
-      const field = type === 'logo' ? 'logoUrl' : type === 'icon' ? 'iconUrl' : type === 'logoWhite' ? 'logoWhiteUrl' : 'faviconUrl';
-      setTheme(prev => ({ ...prev, [field]: url }));
+      setTheme(prev => ({ ...prev, [themeFieldForImage(type)]: url }));
     } catch (err) {
       console.error(`[AdminForm] Error uploading ${type}:`, err);
       notify.error(`Error al subir la imagen: ${type}`);
@@ -157,22 +147,13 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ companyId, onSaved, onCancel 
   // ─── Slug auto-generation ───
   const handleNameChange = (value: string) => {
     setName(value);
-    if (!isEditMode && !slug) {
-      setSlug(value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''));
-    }
+    if (fieldErrors.name) setFieldErrors(prev => ({ ...prev, name: undefined }));
+    if (!isEditMode && !slug) setSlug(slugify(value));
   };
 
   // ─── Save ───
   const handleSave = async () => {
-    const newErrors: typeof fieldErrors = {};
-    if (!name.trim()) newErrors.name = 'El nombre de la empresa es obligatorio.';
-
-    if (!isEditMode && (!adminUsername.trim() || adminPassword.length < 6)) {
-      newErrors.admin = 'Crea el administrador inicial: usuario y contraseña (mínimo 6 caracteres).';
-    }
-
-    const badTab = tabs.find(t => (t.type === 'iframe' || t.type === 'external') && !safeUrl(t.content || '', ['https:']));
-    if (badTab) newErrors.tabs = `La pestaña "${badTab.label || badTab.id}" debe usar una URL https:// válida.`;
+    const newErrors = validateCompanyForm({ name, isEditMode, adminUsername, adminPassword, tabs });
 
     if (Object.keys(newErrors).length > 0) {
       setFieldErrors(newErrors);
@@ -245,121 +226,28 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ companyId, onSaved, onCancel 
         </div>
       )}
 
-      {/* ─── Basic Info (solo super_admin) ─── */}
       {isSuperAdmin && (
-      <section className="bg-raised rounded-2xl shadow-sm border border-line-soft p-5">
-        <h2 className="font-bold text-ink mb-4 flex items-center gap-2">
-          <Building2 size={18} className="text-primary" /> Información General
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <label className="text-xs font-bold text-ink-soft">Nombre de la Empresa</label>
-              <span className="text-[10px] font-bold text-red-500 px-1.5 py-0.5 rounded-full bg-red-50">Obligatorio</span>
-              <InfoTip text="Nombre comercial de la empresa, tal como lo verán los usuarios al iniciar sesión y en la barra de navegación." />
-            </div>
-            <input
-              ref={nameRef}
-              type="text"
-              value={name}
-              onChange={e => { handleNameChange(e.target.value); if (fieldErrors.name) setFieldErrors(prev => ({ ...prev, name: undefined })); }}
-              placeholder="Ej: NavTickets"
-              className={`w-full h-11 px-4 border rounded-xl focus:outline-none focus:ring-2 ${
-                fieldErrors.name ? 'border-red-300 ring-2 ring-red-100' : 'border-line focus:ring-primary/20'
-              }`}
-            />
-            {fieldErrors.name && (
-              <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-semibold">
-                <AlertTriangle size={12} /> {fieldErrors.name}
-              </p>
-            )}
-          </div>
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <label className="text-xs font-bold text-ink-soft">Slug (URL)</label>
-              <span className="text-[10px] font-bold text-sky-500 px-1.5 py-0.5 rounded-full bg-sky-50">Auto</span>
-              <InfoTip text="Identificador único de la empresa para la URL. Opcional: si lo dejas vacío se genera solo a partir del nombre. Solo minúsculas, números y guiones." side="top" />
-            </div>
-            <input
-              ref={slugRef}
-              type="text"
-              value={slug}
-              onChange={e => { setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '')); if (fieldErrors.slug) setFieldErrors(prev => ({ ...prev, slug: undefined })); }}
-              placeholder="Ej: navtickets"
-              className={`w-full h-11 px-4 border rounded-xl focus:outline-none focus:ring-2 ${
-                fieldErrors.slug ? 'border-red-300 ring-2 ring-red-100' : 'border-line focus:ring-primary/20'
-              }`}
-            />
-            {fieldErrors.slug && (
-              <p className="text-[11px] text-red-600 mt-1 flex items-center gap-1 font-semibold">
-                <AlertTriangle size={12} /> {fieldErrors.slug}
-              </p>
-            )}
-            <p className="text-[10px] text-ink-faint mt-1">Identificador único para la URL. Sin espacios.</p>
-          </div>
-        </div>
-      </section>
+        <GeneralInfoSection
+          name={name}
+          slug={slug}
+          nameError={fieldErrors.name}
+          slugError={fieldErrors.slug}
+          nameRef={nameRef}
+          onNameChange={handleNameChange}
+          onSlugChange={value => { setSlug(value); if (fieldErrors.slug) setFieldErrors(prev => ({ ...prev, slug: undefined })); }}
+        />
       )}
 
-      {/* ─── Initial Admin (solo en modo crear) ─── */}
       {!isEditMode && (
-        <section className="bg-raised rounded-2xl shadow-sm border border-line-soft p-5">
-          <h2 className="font-bold text-ink mb-1 flex items-center gap-2">
-            <Shield size={18} className="text-primary" /> Administrador Inicial
-          </h2>
-          <p className="text-xs text-ink-faint mb-4">
-            Se crean la empresa y la cuenta del primer admin. El login usará usuario{'{dominio}'}
-            (ej. {adminUsername || 'admin'}@navas.com).
-          </p>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <label className="text-xs font-bold text-ink-soft">Usuario</label>
-                <span className="text-[10px] font-bold text-red-500 px-1.5 py-0.5 rounded-full bg-red-50">Obligatorio</span>
-                <InfoTip text="Nombre de usuario con el que el administrador iniciará sesión. Sin espacios; ejemplo: admin. El login se hará como usuario@dominio." side="bottom" />
-              </div>
-              <input
-                type="text"
-                value={adminUsername}
-                onChange={e => setAdminUsername(e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''))}
-                placeholder="Ej: admin"
-                className="w-full h-11 px-4 border border-line rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
-              />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <label className="text-xs font-bold text-ink-soft">Nombre</label>
-                <InfoTip text="Nombre visible del administrador en la app. Si lo dejas vacío se usará 'Administrador'." side="bottom" />
-              </div>
-              <input
-                type="text"
-                value={adminDisplayName}
-                onChange={e => setAdminDisplayName(e.target.value)}
-                placeholder="Ej: Administrador"
-                className="w-full h-11 px-4 border border-line rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
-              />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <label className="text-xs font-bold text-ink-soft">Contraseña (mín. 6)</label>
-                <span className="text-[10px] font-bold text-red-500 px-1.5 py-0.5 rounded-full bg-red-50">Obligatorio</span>
-                <InfoTip text="La contraseña inicial del administrador. Mínimo 6 caracteres. Se usa junto con el usuario para el primer ingreso." side="bottom" />
-              </div>
-              <input
-                type="password"
-                value={adminPassword}
-                onChange={e => setAdminPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full h-11 px-4 border border-line rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
-              />
-            </div>
-          </div>
-          {fieldErrors.admin && (
-            <div className="mt-3 flex items-center gap-2 text-sm font-semibold text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
-              <AlertTriangle size={16} /> {fieldErrors.admin}
-            </div>
-          )}
-        </section>
+        <InitialAdminSection
+          username={adminUsername}
+          displayName={adminDisplayName}
+          password={adminPassword}
+          error={fieldErrors.admin}
+          onUsernameChange={setAdminUsername}
+          onDisplayNameChange={setAdminDisplayName}
+          onPasswordChange={setAdminPassword}
+        />
       )}
 
       {/* ─── Theme ─── */}
@@ -375,49 +263,7 @@ const CompanyForm: React.FC<CompanyFormProps> = ({ companyId, onSaved, onCancel 
       {/* ─── Features ─── */}
       <FeaturesSection features={features} setFeatures={setFeatures} />
 
-      {/* ─── Auth (solo super_admin) ─── */}
-      {isSuperAdmin && (
-      <section className="bg-raised rounded-2xl shadow-sm border border-line-soft p-5">
-        <h2 className="font-bold text-ink mb-4 flex items-center gap-2">
-          <Shield size={18} className="text-primary" /> Autenticación
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="text-xs font-bold text-ink-soft mb-1 block">Dominio de Email</label>
-            <input
-              type="text"
-              value={auth.emailDomain}
-              onChange={e => setAuth(prev => ({ ...prev, emailDomain: e.target.value }))}
-              placeholder="@miempresa.com"
-              className="w-full h-11 px-4 border border-line rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
-            <p className="text-[10px] text-ink-faint mt-1">Ej: @navas.com — el login usará username{'{dominio}'}</p>
-          </div>
-          <div>
-            <label className="text-xs font-bold text-ink-soft mb-1 block">Roles Permitidos</label>
-            <div className="flex flex-wrap gap-2 mt-1">
-              {ALL_ROLES.map(role => (
-                <label key={role} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-line cursor-pointer hover:bg-sunken text-xs font-medium">
-                  <input
-                    type="checkbox"
-                    checked={auth.allowedRoles.includes(role)}
-                    onChange={e => {
-                      if (e.target.checked) {
-                        setAuth(prev => ({ ...prev, allowedRoles: [...prev.allowedRoles, role] }));
-                      } else {
-                        setAuth(prev => ({ ...prev, allowedRoles: prev.allowedRoles.filter(r => r !== role) }));
-                      }
-                    }}
-                    className="w-3 h-3 accent-primary"
-                  />
-                  {ROLE_LABELS[role] || role}
-                </label>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-      )}
+      {isSuperAdmin && <AuthSection auth={auth} setAuth={setAuth} />}
 
       {/* ─── Tabs Editor ─── */}
       <TabsEditor
