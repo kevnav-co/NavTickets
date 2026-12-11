@@ -43,3 +43,8 @@ firebase-debug.log
 
 # Enlace local de la CLI de Supabase (ref del proyecto, pooler): nunca se versiona
 supabase/.temp/
+
+# Pruebas de extremo a extremo (Playwright)
+dist-e2e/
+playwright-report/
+test-results/

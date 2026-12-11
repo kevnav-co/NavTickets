@@ -10,7 +10,10 @@
     "preview": "vite preview",
     "test": "vitest run",
     "deploy": "vercel --prod",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "e2e:supabase": "npx -y supabase@3.4.0 start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,mailpit,postgres-meta",
+    "e2e:supabase:stop": "npx -y supabase@3.4.0 stop --no-backup",
+    "test:e2e": "playwright test -c e2e/playwright.config.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.110.9",
@@ -34,6 +37,7 @@
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
+    "@playwright/test": "1.63.0",
     "@tailwindcss/postcss": "^4.2.2",
     "@tailwindcss/vite": "^4.1.18",
     "@types/dom-speech-recognition": "^0.0.7",

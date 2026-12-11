@@ -136,12 +136,13 @@ Ordenadas por valor para una empresa de mantenimiento industrial:
 
 | Área | Pruebas / archivos |
 |---|---|
-| `src/utils` | 25 / 35 (antes 19 / 31) |
+| `src/utils` | 26 / 36 (antes 19 / 31) |
 | `src/services` | 4 / 9 |
 | `src/hooks` | 8 / 19 (antes 3 / 17) |
 | `src/context` | 1 / 4 |
 | `src/components` | 6 / 95 |
 | `supabase/functions` | 9 / 37 de lógica de `_shared`, y el control de acceso de las 17 funciones desplegadas (todas menos `seed-demo`; 11/12/2026) |
+| `e2e/` (Playwright) | 3 archivos, 11 casos contra Supabase local (11/12/2026) |
 
 **Hecho (11/12/2026): hooks de datos.** `useSyncManager`, `useSupabaseActions`, `useFileHandler` y `useOrderForm` tienen pruebas (49 casos, con IndexedDB simulada por `fake-indexeddb` y Supabase simulado). Al escribirlas aparecieron cinco fallos, ya corregidos:
 - **La cola sin conexión no se drenaba al abrir la app.** El efecto miraba `text === 'Online'` (en la PWA instalada es «Híbrido») y el conteo del primer render, que siempre es 0. Las escrituras de una sesión anterior solo subían si la conexión se caía y volvía con la app abierta. Ahora se drena al abrir si hay cola y al reconectar.
@@ -154,8 +155,25 @@ Ordenadas por valor para una empresa de mantenimiento industrial:
 - `update-user-password` dejaba a un admin resetear la clave de un `developer` de su empresa y entrar con esa cuenta;
 - `request-password-reset` buscaba con `ilike` sin escapar los comodines, así que `pl_admin` también encontraba `plXadmin`.
 
-Falta:
-1. Pruebas de extremo a extremo en el CI. Las de Playwright de esta revisión quedaron fuera del repositorio; conviene incorporar los recorridos de entrada, pestañas, enlaces directos y cierre de orden.
+**Hecho (11/12/2026): pruebas de extremo a extremo en el CI.** `e2e/` (Playwright 1.63.0, 11 casos) prueba la app compilada contra un Supabase local en Docker con todas las migraciones del repositorio: Auth, PostgREST, RLS, Storage y Realtime reales, nunca producción (manual §10.15). Cubre:
+- la entrada;
+- todas las pestañas del admin;
+- los enlaces directos en una pestaña nueva;
+- el aislamiento entre empresas;
+- el descuento de stock;
+- el cierre completo de una orden por el técnico, con fotos, firmas y aprobador.
+
+Al escribirlas apareció un fallo grave, ya corregido:
+- **Las actualizaciones parciales escribían los valores por defecto de Zod.** En Zod 4 (desde el 21/08/2026), `schema.partial()` sigue aplicando los `.default()`, así que `updateValidated` enviaba también cada campo que faltaba con su valor por defecto. Consecuencias:
+  - Iniciar una orden borraba sus máquinas (`equipment_ids: []`), sus observaciones y sus procedimientos.
+  - Subir una foto devolvía la orden en curso a «Pendiente».
+  - Cambiar el estado de una máquina la desvinculaba del cliente.
+  - Editar un usuario podía vaciar su correo.
+  - Marcar una tarea como hecha le quitaba la marca de importante.
+
+  En producción hay un caso con esa firma (la orden #2 de Hoteles Caribe volvió de «En Progreso» a «Pendiente» el 05/10/2026). Nuevo helper `parsePartialUpdate` (`src/utils/partialUpdate.ts`), usado por `updateValidated` y por `Tasks`: valida y devuelve solo los campos que llegan.
+
+De paso se vio que la semilla de las pruebas no puede borrar una empresa con repuestos registrados en órdenes si empieza por la empresa: el trigger de la 055 anota la devolución contra una empresa que ya se está borrando. `delete-company` no tiene ese problema porque `admin_delete_company_rows` borra primero las órdenes; la semilla sigue el mismo orden.
 
 ## 8. Orden de trabajo propuesto
 
