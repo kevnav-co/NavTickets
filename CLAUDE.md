@@ -118,7 +118,7 @@ Technician location updates every 10 minutes (`GPS_UPDATE_INTERVAL` in `App.tsx`
 | `useSupabaseQuery` | `src/hooks/useSupabaseQuery.ts` | Reactive Supabase query with offline cache (IndexedDB via Dexie) + Realtime subscriptions |
 | `useSupabaseActions` | `src/hooks/useSupabaseActions.ts` | Generic CRUD (addItem, updateItem, deleteItem) via Supabase |
 | `useSupabaseStorage` | `src/hooks/useSupabaseStorage.ts` | File uploads with browser-image-compression |
-| `useSyncManager` | `src/hooks/useSyncManager.ts` | Offline write queue — drena pendientes al reconectar (máx. 3 reintentos) |
+| `useSyncManager` | `src/hooks/useSyncManager.ts` | Cola offline única: drena al abrir la app si hay pendientes y al reconectar. Solo un rechazo de la base gasta reintentos (se descarta al 4.º intento); un fallo de red o de sesión (`isTransientError`) corta el lote y no gasta reintentos |
 | `useConnectivityStatus` | `src/hooks/useConnectivityStatus.ts` | Conectividad (`isOnline`, `isOffline`, texto/color del indicador); el estado de sincronización sale de `useData().isSyncing` |
 | `useOrderActions` | `src/hooks/useOrderActions.ts` | Complex order operations (close, reopen warranty) |
 | `useFileHandler` | `src/hooks/useFileHandler.ts` | Manages evidence files (photos) with online/offline support |
@@ -148,7 +148,7 @@ Technician location updates every 10 minutes (`GPS_UPDATE_INTERVAL` in `App.tsx`
 | `src/utils/reportPdf.ts` | Generic table→PDF (jsPDF + jspdf-autotable, dynamic import) |
 | `src/utils/imageCompression.ts` | Browser-side image compression |
 | `src/utils/gpsCache.ts` | GPS coordinate caching |
-| `src/utils/date.ts` | Date formatting helpers |
+| `src/utils/date.ts` | Date formatting helpers; `localDateISO` (fecha local `AAAA-MM-DD`; nunca `toISOString().split('T')[0]`, que da la fecha UTC) |
 | `src/utils/orderTiming.ts` | Duración, fechas de la orden, aviso de inicio adelantado/tardío y edición de una orden cerrada (`applyOrderEdit`) |
 | `src/utils/equipmentForm.ts` | Siguiente S/N libre, próximo mantenimiento y estilos de estado de una máquina |
 | `src/utils/companyForm.ts` | Validación del formulario de empresa, `slugify` y orden de pestañas |

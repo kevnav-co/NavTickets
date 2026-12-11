@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import { supabase, isSupabaseConfigured } from '../services/supabase';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -17,24 +17,19 @@ interface UseSupabaseActionsResult {
   addItem: (collection: string, data: any, table?: string) => Promise<{ data: any | null; error: string | null }>;
   updateItem: (collection: string, id: string, data: any, table?: string) => Promise<{ error: string | null }>;
   deleteItem: (collection: string, id: string, table?: string) => Promise<{ error: string | null }>;
-  syncPendingWrites: () => Promise<{ synced: number; failed: number }>;
-  isSyncing: boolean;
-  pendingCount: number;
 }
 
 /**
  * Hook para operaciones CRUD contra Supabase con cola offline.
  *
- * Cuando está offline, las operaciones se encolan en IndexedDB
- * y se sincronizan automáticamente al recuperar la conexión.
+ * Cuando está offline, las operaciones se encolan en IndexedDB; las drena
+ * `useSyncManager` al recuperar la conexión (es la única cola de la app).
  */
 export function useSupabaseActions(
   options: UseSupabaseActionsOptions = {}
 ): UseSupabaseActionsResult {
   const { forceOffline = false } = options;
   const { isOnline } = useConnectivityStatus();
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [pendingCount, setPendingCount] = useState(0);
 
   // ─── Create ────────────────────────────────────────────────────────────────
   const addItem = useCallback(
@@ -54,7 +49,6 @@ export function useSupabaseActions(
         const tempId = crypto.randomUUID?.()
           ?? `gen_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
         await offlineCache.enqueueWrite(collection, 'create', tempId, { ...data, id: tempId });
-        setPendingCount(prev => prev + 1);
         return { data: { ...data, id: tempId }, error: null };
       }
 
@@ -100,7 +94,6 @@ export function useSupabaseActions(
         if (existing) {
           await offlineCache.set(collection, id, { ...existing, ...data });
         }
-        setPendingCount(prev => prev + 1);
         return { error: null };
       }
 
@@ -142,7 +135,6 @@ export function useSupabaseActions(
         await offlineCache.enqueueWrite(collection, 'delete', id, {});
         // Eliminar del caché local inmediatamente
         await offlineCache.remove(collection, id);
-        setPendingCount(prev => prev + 1);
         return { error: null };
       }
 
@@ -166,81 +158,10 @@ export function useSupabaseActions(
     [forceOffline, isOnline]
   );
 
-  // ─── Sync pending writes ───────────────────────────────────────────────────
-  const syncPendingWrites = useCallback(async (): Promise<{ synced: number; failed: number }> => {
-    if (!isOnline || !isSupabaseConfigured()) {
-      return { synced: 0, failed: 0 };
-    }
-
-    setIsSyncing(true);
-    let synced = 0;
-    let failed = 0;
-
-    try {
-      const pending = await offlineCache.getPendingWrites();
-
-      for (const write of pending) {
-        try {
-          const targetTable = write.collection; // Same name by default
-          let error: any = null;
-
-          switch (write.action) {
-            case 'create': {
-              // Upsert idempotente: write.data ya trae el id del cliente (UUID),
-              // así que un retry no duplica y los vínculos por id se mantienen.
-              const { error: e } = await fromTable(targetTable)
-                .upsert(toSnakeCase(write.data), { onConflict: 'id' });
-              error = e;
-              break;
-            }
-            case 'update': {
-              const { error: e } = await fromTable(targetTable)
-                .update(toSnakeCase(write.data))
-                .eq('id', write.docId);
-              error = e;
-              break;
-            }
-            case 'delete': {
-              const { error: e } = await fromTable(targetTable)
-                .delete()
-                .eq('id', write.docId);
-              error = e;
-              break;
-            }
-          }
-
-          if (error) {
-            failed++;
-            await offlineCache.incrementRetry(write.id!, error.message);
-          } else {
-            synced++;
-            await offlineCache.removePendingWrite(write.id!);
-          }
-        } catch (err: any) {
-          failed++;
-          await offlineCache.incrementRetry(write.id!, err.message);
-        }
-      }
-    } catch (err) {
-      console.error('[SupabaseActions] Sync error:', err);
-    }
-
-    // Actualizar contador
-    const pendingByCollection = await offlineCache.getPendingCountByCollection();
-    const totalPending = Object.values(pendingByCollection).reduce((a, b) => a + b, 0);
-    setPendingCount(totalPending);
-    setIsSyncing(false);
-
-    return { synced, failed };
-  }, [isOnline]);
-
   return {
     addItem,
     updateItem,
     deleteItem,
-    syncPendingWrites,
-    isSyncing,
-    pendingCount,
   };
 }
 
