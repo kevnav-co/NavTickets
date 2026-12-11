@@ -150,7 +150,7 @@ Ordenadas por valor para una empresa de mantenimiento industrial:
 - **Al añadir fotos iniciales con otra ya cargada, se cruzaban las URL.** Se buscaba la URL por la posición en la lista completa y no por la subida, así que la foto nueva quedaba sin URL (o con la de otra). Además, el nombre del archivo no pasaba por `safeFileName`.
 - **La fecha de una orden nueva salía en UTC.** Desde las 19:00 de Colombia el formulario proponía el día siguiente, también al crear desde el calendario, y la fecha se calculaba una sola vez al cargar el módulo. Nuevo helper `localDateISO` en `src/utils/date.ts`.
 
-**Hecho (11/12/2026): integración de las Edge Functions.** `supabase/functions/_test/edge-functions.test.ts` (67 casos) carga cada `index.ts` real con Deno y Supabase simulados. Cubre sesión, rol, empresa, secretos de webhook y cron, CORS y el contrato «toda función sin `verify_jwt` tiene su propio control». Aparecieron dos fallos en la recuperación de clave, corregidos (manual §10.14):
+**Hecho (11/12/2026): integración de las Edge Functions.** `supabase/functions/_test/edge-functions.test.ts` (67 casos) carga cada `index.ts` real con Deno y Supabase simulados. Cubre sesión, rol, empresa, secretos de webhook y cron, CORS y el contrato «toda función sin `verify_jwt` tiene su propio control». Aparecieron dos fallos en la recuperación de clave, corregidos y desplegados en producción el 11/12/2026 (manual §10.14):
 - `update-user-password` dejaba a un admin resetear la clave de un `developer` de su empresa y entrar con esa cuenta;
 - `request-password-reset` buscaba con `ilike` sin escapar los comodines, así que `pl_admin` también encontraba `plXadmin`.
 
