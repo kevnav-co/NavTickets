@@ -211,6 +211,7 @@ CUENTI_USER_ID=
 Test files live next to their source files (`*.test.ts`). Uses Vitest with `vi.useFakeTimers()` for deterministic date testing. Example:
 - `src/utils/warranty.test.ts` — Warranty info computation
 - `src/utils/productUtils.test.ts` — Excel parsing helpers
+- `supabase/functions/_test/edge-functions.test.ts` — control de acceso de las Edge Functions: carga el `index.ts` real con `Deno` y Supabase simulados (`_test/harness.ts`). Una función nueva con `verify_jwt = false` debe usar `isAuthorizedWebhook`/`isAuthorizedCronCall` o entrar en la lista de públicas del test; una que llame el navegador, `withCors`
 
 ### Known Technical Notes
 

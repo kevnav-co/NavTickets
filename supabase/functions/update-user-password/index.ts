@@ -13,7 +13,7 @@
 //   B) ADMIN RESET (UserForm, editar usuario con nueva clave):
 //        body { userId: <id fila users destino>, newPassword }
 //      Solo super_admin/admin/developer. Se valida aislamiento por tenant y que
-//      no se resetee a un super_admin salvo super_admin. Tras éxito:
+//      no se resetee a un super_admin ni a un developer salvo super_admin. Tras éxito:
 //      must_reset_password=true → el usuario cambia su clave en el próximo login.
 //
 // Autorización: el `users` se valida por `supabase_auth_id` (nunca por `id`).
@@ -25,6 +25,8 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const EMAIL_DOMAIN = Deno.env.get("EMAIL_DOMAIN") ?? "navas.com";
 const MANAGER_ROLES = ["super_admin", "admin", "developer"];
+// Cuentas cuya contraseña solo puede resetear un super_admin.
+const PROTECTED_ROLES = ["super_admin", "developer"];
 
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -98,9 +100,12 @@ Deno.serve(withCors(async (req: Request) => {
     if (callerRow.role !== "super_admin" && targetRow.company_id !== callerRow.company_id) {
       return json({ error: "No puedes resetear contraseñas de otra empresa" }, 403);
     }
-    // Anti escalada: solo super_admin resetea a otro super_admin.
-    if (callerRow.role !== "super_admin" && targetRow.role === "super_admin") {
-      return json({ error: "No puedes resetear a un super_admin" }, 403);
+    // Cuentas protegidas: solo super_admin resetea a un super_admin o a un
+    // developer (espejo del trigger guard_user_privileged_columns, migración 037:
+    // solo super_admin asigna o retira esos roles). Si no, un admin podría
+    // ponerle clave a un developer de su empresa y entrar con esa cuenta.
+    if (callerRow.role !== "super_admin" && PROTECTED_ROLES.includes(targetRow.role)) {
+      return json({ error: "No puedes resetear la contraseña de esa cuenta" }, 403);
     }
 
     targetAuthUid = targetRow.supabase_auth_id;
