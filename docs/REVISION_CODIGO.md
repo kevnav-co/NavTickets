@@ -136,17 +136,23 @@ Ordenadas por valor para una empresa de mantenimiento industrial:
 
 | Área | Pruebas / archivos |
 |---|---|
-| `src/utils` | 19 / 31 |
+| `src/utils` | 25 / 35 (antes 19 / 31) |
 | `src/services` | 4 / 9 |
-| `src/hooks` | 3 / 17 |
+| `src/hooks` | 8 / 19 (antes 3 / 17) |
 | `src/context` | 1 / 4 |
 | `src/components` | 6 / 95 |
 | `supabase/functions` | 8 / 37 (solo la lógica de `_shared`) |
 
+**Hecho (11/12/2026): hooks de datos.** `useSyncManager`, `useSupabaseActions`, `useFileHandler` y `useOrderForm` tienen pruebas (49 casos, con IndexedDB simulada por `fake-indexeddb` y Supabase simulado). Al escribirlas aparecieron cinco fallos, ya corregidos:
+- **La cola sin conexión no se drenaba al abrir la app.** El efecto miraba `text === 'Online'` (en la PWA instalada es «Híbrido») y el conteo del primer render, que siempre es 0. Las escrituras de una sesión anterior solo subían si la conexión se caía y volvía con la app abierta. Ahora se drena al abrir si hay cola y al reconectar.
+- **Una red inestable descartaba escrituras hechas sin conexión.** Cada fallo de red gastaba un reintento y al cuarto la operación se borraba de la cola. Ahora los fallos de red o del servidor (sin respuesta, 408, 429 o 5xx) y los de sesión vencida (`PGRST301`–`PGRST303`) no gastan reintentos y cortan el lote, para no aplicar un `update` antes de su `create`. Solo un rechazo de la base (permisos, restricciones) gasta reintentos (`isTransientError`).
+- **`useSupabaseActions` tenía otra copia del drenado de la cola** (`syncPendingWrites`), sin uso y sin el límite de reintentos. Se borró: la única cola es la de `useSyncManager`.
+- **Al añadir fotos iniciales con otra ya cargada, se cruzaban las URL.** Se buscaba la URL por la posición en la lista completa y no por la subida, así que la foto nueva quedaba sin URL (o con la de otra). Además, el nombre del archivo no pasaba por `safeFileName`.
+- **La fecha de una orden nueva salía en UTC.** Desde las 19:00 de Colombia el formulario proponía el día siguiente, también al crear desde el calendario, y la fecha se calculaba una sola vez al cargar el módulo. Nuevo helper `localDateISO` en `src/utils/date.ts`.
+
 Faltan, por orden de valor:
-1. Hooks de datos: `useOrderForm`, `useFileHandler`, `useSupabaseActions` y `useSyncManager`.
-2. Prueba de integración de las Edge Functions: autenticación, CORS y rechazo sin permisos.
-3. Pruebas de extremo a extremo en el CI. Las de Playwright de esta revisión quedaron fuera del repositorio; conviene incorporar los recorridos de entrada, pestañas, enlaces directos y cierre de orden.
+1. Prueba de integración de las Edge Functions: autenticación, CORS y rechazo sin permisos.
+2. Pruebas de extremo a extremo en el CI. Las de Playwright de esta revisión quedaron fuera del repositorio; conviene incorporar los recorridos de entrada, pestañas, enlaces directos y cierre de orden.
 
 ## 8. Orden de trabajo propuesto
 

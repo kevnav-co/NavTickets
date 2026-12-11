@@ -21,3 +21,11 @@ export const timeSince = (date: Date): string => {
 
   return "Ahora";
 };
+/**
+ * Fecha local en formato `AAAA-MM-DD`. No usar `toISOString().split('T')[0]`,
+ * que da la fecha en UTC: en Colombia (UTC−5), desde las 19:00 ya es mañana.
+ */
+export const localDateISO = (date: Date = new Date()): string => {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
