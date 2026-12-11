@@ -817,12 +817,33 @@ llamarla. Corre con `npm test` y en el CI. Cubre:
 
 Las pruebas no simulan RLS; eso lo cubren los `supabase/tests/*_rls.sql`.
 
-**Correcciones** (pendientes de desplegar con `npx supabase functions deploy update-user-password request-password-reset`):
+**Correcciones** (desplegadas en producción el 11/12/2026: `update-user-password` v30 y `request-password-reset` v28):
 
 | Problema | Efecto | Corrección |
 |---|---|---|
 | `update-user-password` solo impedía a un admin resetear a un `super_admin` | Un admin podía ponerle clave a un `developer` de su empresa y entrar con esa cuenta, aunque solo el super_admin asigna o retira ese rol (trigger de la 037) | `PROTECTED_ROLES`: la clave de un `super_admin` o un `developer` solo la resetea un super_admin |
 | `request-password-reset` buscaba el usuario con `ilike` sin escapar | `_` y `%` son comodines (y PostgREST trata `*` como `%`): «pl_admin» también encontraba «plXadmin», y «%» mandaba el correo al primer usuario. El enlace siempre va al correo del dueño, pero cualquiera podía disparar correos e invalidar el enlace vigente de otro | `escapeLikePattern` y rechazo de `*`. Comprobado en Postgres: `'plXadmin' ilike 'pl\_admin'` es falso |
+
+**Despliegue (11/12/2026).** Desde `main` (commit `8688f82`), sin Docker:
+
+```bash
+SUPABASE_ACCESS_TOKEN=<token> npx supabase functions deploy update-user-password request-password-reset --project-ref hvysnxvuyexacktlwsbm --use-api
+```
+
+La CLI 3.x pide confirmación antes de tocar producción; en una ejecución sin terminal interactiva hay que añadir
+`--yes`. `verify_jwt` sale de `config.toml` y quedó igual que antes: `true` en `update-user-password` y `false` en
+`request-password-reset`.
+
+Verificación hecha después del despliegue, sin tocar cuentas reales:
+
+| Prueba | Resultado |
+|---|---|
+| `npx supabase functions list` | `update-user-password` v30 (`verify_jwt` true) y `request-password-reset` v28 (`verify_jwt` false), ambas `ACTIVE` |
+| Preflight `OPTIONS` desde `https://navtickets.vercel.app` a las dos funciones | 204 con `Access-Control-Allow-Origin` de la app |
+| Preflight desde un origen ajeno | Sin `Access-Control-Allow-Origin` para ese origen |
+| `POST` a `update-user-password` sin token | 401 (`UNAUTHORIZED_NO_AUTH_HEADER`) |
+| `POST` a `request-password-reset` con un usuario inexistente y con `*` | 200 `{"ok":true}` en ambos casos |
+| Tokens creados en `password_reset_tokens` por esas pruebas | 0 |
 
 ## 11. Diferencias conocidas entre el repositorio y la base de producción (18/11/2026)
 
