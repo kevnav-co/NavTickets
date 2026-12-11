@@ -792,6 +792,38 @@ Verificación:
 
 Prueba SQL: `supabase/tests/hardening_rls.sql` (20 comprobaciones).
 
+## 10.14 Pruebas de las Edge Functions y dos correcciones de recuperación de clave (11/12/2026)
+
+`supabase/functions/_test/edge-functions.test.ts` carga el `index.ts` real de cada función en Vitest, con `Deno` y
+Supabase simulados (`_test/harness.ts`, base en memoria que anota cada escritura), y comprueba quién puede
+llamarla. Corre con `npm test` y en el CI. Cubre:
+
+- **Contrato:**
+  - toda función con `verify_jwt = false` en `config.toml` exige el secreto del webhook o del cron, o está en la lista de públicas a propósito (`assistant-chat`, `request-password-reset` y `reset-password-with-token`);
+  - toda función que llama el navegador responde CORS.
+- **CORS:** el preflight responde solo al origen de la app, y los rechazos también llevan la cabecera.
+- **Webhooks y cron:**
+  - sin secreto, con uno falso o con la service role en lugar del secreto: 401 sin tocar la base;
+  - sin `WEBHOOK_SECRET` configurado, todo se rechaza;
+  - una sesión de super_admin no basta para las tareas programadas.
+- **Funciones con sesión:**
+  - rol y empresa en `create-user` (un admin no crea fuera de su empresa ni asigna `developer`/`super_admin`);
+  - solo super_admin en `create-company` y `delete-company`, con el nombre exacto y nunca la empresa propia;
+  - en `update-user-password`, cada uno cambia su clave, un admin solo la de usuarios de su empresa y nunca la de una cuenta protegida.
+- **Recuperación de clave:**
+  - la respuesta es la misma exista o no el usuario;
+  - el token se guarda solo hasheado y sirve una sola vez;
+  - un token vencido no sirve.
+
+Las pruebas no simulan RLS; eso lo cubren los `supabase/tests/*_rls.sql`.
+
+**Correcciones** (pendientes de desplegar con `npx supabase functions deploy update-user-password request-password-reset`):
+
+| Problema | Efecto | Corrección |
+|---|---|---|
+| `update-user-password` solo impedía a un admin resetear a un `super_admin` | Un admin podía ponerle clave a un `developer` de su empresa y entrar con esa cuenta, aunque solo el super_admin asigna o retira ese rol (trigger de la 037) | `PROTECTED_ROLES`: la clave de un `super_admin` o un `developer` solo la resetea un super_admin |
+| `request-password-reset` buscaba el usuario con `ilike` sin escapar | `_` y `%` son comodines (y PostgREST trata `*` como `%`): «pl_admin» también encontraba «plXadmin», y «%» mandaba el correo al primer usuario. El enlace siempre va al correo del dueño, pero cualquiera podía disparar correos e invalidar el enlace vigente de otro | `escapeLikePattern` y rechazo de `*`. Comprobado en Postgres: `'plXadmin' ilike 'pl\_admin'` es falso |
+
 ## 11. Diferencias conocidas entre el repositorio y la base de producción (18/11/2026)
 
 `supabase_migrations.schema_migrations` no es una fuente fiable del esquema real: varias migraciones

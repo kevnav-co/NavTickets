@@ -37,6 +37,11 @@ async function sha256Hex(input: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** Escapa los comodines de LIKE (`\\`, `%`, `_`) para buscar el texto tal cual. */
+export function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
 Deno.serve(withCors(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -56,10 +61,14 @@ Deno.serve(withCors(async (req: Request) => {
   });
 
   // ─── Buscar al usuario por username (global único desde migración 019) ─────
+  // `ilike` sin comodines: `_` y `%` son comodines de LIKE y PostgREST trata `*`
+  // como `%`. Sin escaparlos, «pl_admin» también encontraba «plXadmin» y «%»
+  // mandaba el correo de reseteo al primer usuario que saliera.
+  if (username.includes("*")) return json({ ok: true });
   const { data: users, error: uErr } = await supabase
     .from("users")
     .select("id, username, email, name")
-    .ilike("username", username);
+    .ilike("username", escapeLikePattern(username));
 
   if (uErr) {
     console.error("[RequestReset] Error buscando usuario:", uErr.message);

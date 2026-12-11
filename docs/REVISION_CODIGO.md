@@ -141,7 +141,7 @@ Ordenadas por valor para una empresa de mantenimiento industrial:
 | `src/hooks` | 8 / 19 (antes 3 / 17) |
 | `src/context` | 1 / 4 |
 | `src/components` | 6 / 95 |
-| `supabase/functions` | 8 / 37 (solo la lógica de `_shared`) |
+| `supabase/functions` | 9 / 37 de lógica de `_shared`, y el control de acceso de las 17 funciones desplegadas (todas menos `seed-demo`; 11/12/2026) |
 
 **Hecho (11/12/2026): hooks de datos.** `useSyncManager`, `useSupabaseActions`, `useFileHandler` y `useOrderForm` tienen pruebas (49 casos, con IndexedDB simulada por `fake-indexeddb` y Supabase simulado). Al escribirlas aparecieron cinco fallos, ya corregidos:
 - **La cola sin conexión no se drenaba al abrir la app.** El efecto miraba `text === 'Online'` (en la PWA instalada es «Híbrido») y el conteo del primer render, que siempre es 0. Las escrituras de una sesión anterior solo subían si la conexión se caía y volvía con la app abierta. Ahora se drena al abrir si hay cola y al reconectar.
@@ -150,9 +150,12 @@ Ordenadas por valor para una empresa de mantenimiento industrial:
 - **Al añadir fotos iniciales con otra ya cargada, se cruzaban las URL.** Se buscaba la URL por la posición en la lista completa y no por la subida, así que la foto nueva quedaba sin URL (o con la de otra). Además, el nombre del archivo no pasaba por `safeFileName`.
 - **La fecha de una orden nueva salía en UTC.** Desde las 19:00 de Colombia el formulario proponía el día siguiente, también al crear desde el calendario, y la fecha se calculaba una sola vez al cargar el módulo. Nuevo helper `localDateISO` en `src/utils/date.ts`.
 
-Faltan, por orden de valor:
-1. Prueba de integración de las Edge Functions: autenticación, CORS y rechazo sin permisos.
-2. Pruebas de extremo a extremo en el CI. Las de Playwright de esta revisión quedaron fuera del repositorio; conviene incorporar los recorridos de entrada, pestañas, enlaces directos y cierre de orden.
+**Hecho (11/12/2026): integración de las Edge Functions.** `supabase/functions/_test/edge-functions.test.ts` (67 casos) carga cada `index.ts` real con Deno y Supabase simulados. Cubre sesión, rol, empresa, secretos de webhook y cron, CORS y el contrato «toda función sin `verify_jwt` tiene su propio control». Aparecieron dos fallos en la recuperación de clave, corregidos (manual §10.14):
+- `update-user-password` dejaba a un admin resetear la clave de un `developer` de su empresa y entrar con esa cuenta;
+- `request-password-reset` buscaba con `ilike` sin escapar los comodines, así que `pl_admin` también encontraba `plXadmin`.
+
+Falta:
+1. Pruebas de extremo a extremo en el CI. Las de Playwright de esta revisión quedaron fuera del repositorio; conviene incorporar los recorridos de entrada, pestañas, enlaces directos y cierre de orden.
 
 ## 8. Orden de trabajo propuesto
 
