@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  CLIENT, COMPANY, EMAIL_DOMAIN, EQUIPMENT, INVENTORY_ITEM, ORDER_TO_CLOSE, OTHER_CLIENT, OTHER_COMPANY, USERS,
+  CLIENT, COMPANY, EMAIL_DOMAIN, EQUIPMENT, INVENTORY_ITEM, ORDER_OFFLINE, ORDER_TO_CLOSE, OTHER_CLIENT, OTHER_COMPANY, USERS,
 } from './fixtures';
 
 const emailOf = (username: string) => `${username}@${EMAIL_DOMAIN}`;
@@ -87,4 +87,12 @@ export async function seed(db: SupabaseClient, password: string): Promise<void> 
     equipment_ids: [EQUIPMENT.id], scheduled_date: today(), time_slot: '08:00',
     status: 'Pendiente', order_type: 'Preventivo', priority: 'Media',
   }), 'crear orden');
+
+  must(await db.from('orders').insert({
+    id: ORDER_OFFLINE.id, company_id: COMPANY.id, order_number: ORDER_OFFLINE.number,
+    name: ORDER_OFFLINE.name, description: ORDER_OFFLINE.description,
+    client_id: CLIENT.id, client_name: CLIENT.name, technician_id: USERS.technician.id,
+    equipment_ids: [EQUIPMENT.id], scheduled_date: today(), time_slot: '10:00',
+    status: 'Pendiente', order_type: 'Correctivo', priority: 'Alta',
+  }), 'crear orden sin conexión');
 }

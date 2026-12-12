@@ -45,7 +45,7 @@ vi.mock('../services/supabase', () => {
   return { supabase: { from }, isSupabaseConfigured: () => state.configured };
 });
 
-import { offlineCache } from './useOfflineCache';
+import { offlineCache, onLocalCacheChange } from './useOfflineCache';
 import { useSupabaseActions } from './useSupabaseActions';
 
 type Api = ReturnType<typeof useSupabaseActions>;
@@ -160,6 +160,25 @@ describe('useSupabaseActions', () => {
       await api.deleteItem('orders', 'o1');
       expect(await offlineCache.get('orders', 'o1')).toBeNull();
       expect((await offlineCache.getPendingWrites()).map(w => [w.action, w.docId])).toEqual([['delete', 'o1']]);
+    });
+
+    it('addItem guarda el registro nuevo en la caché para que se vea sin conexión', async () => {
+      const api = mount();
+      const res = await api.addItem('clients', { companyId: 'c1', name: 'Cliente nuevo' });
+      expect(await offlineCache.get('clients', res.data.id)).toEqual({ companyId: 'c1', name: 'Cliente nuevo', id: res.data.id });
+    });
+
+    it('cada escritura sin conexión avisa de qué colección cambió en la caché', async () => {
+      await offlineCache.set('orders', 'o1', { id: 'o1', status: 'Pendiente' });
+      const changed: string[] = [];
+      const stop = onLocalCacheChange((collection) => changed.push(collection));
+      const api = mount();
+      await api.addItem('clients', { companyId: 'c1', name: 'X' });
+      await api.updateItem('orders', 'o1', { status: 'En Progreso' });
+      await api.deleteItem('orders', 'o1');
+      stop();
+      await api.updateItem('orders', 'o1', { status: 'Cerrado' });
+      expect(changed).toEqual(['clients', 'orders', 'orders']);
     });
 
     it('forceOffline encola aunque haya conexión', async () => {

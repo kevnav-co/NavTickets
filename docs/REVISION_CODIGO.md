@@ -142,7 +142,7 @@ Ordenadas por valor para una empresa de mantenimiento industrial:
 | `src/context` | 1 / 4 |
 | `src/components` | 6 / 95 |
 | `supabase/functions` | 9 / 37 de lógica de `_shared`, y el control de acceso de las 17 funciones desplegadas (todas menos `seed-demo`; 11/12/2026) |
-| `e2e/` (Playwright) | 4 archivos, 12 casos contra Supabase local (12/12/2026) |
+| `e2e/` (Playwright) | 5 archivos, 14 casos contra Supabase local (12/12/2026) |
 
 **Hecho (11/12/2026): hooks de datos.** `useSyncManager`, `useSupabaseActions`, `useFileHandler` y `useOrderForm` tienen pruebas (49 casos, con IndexedDB simulada por `fake-indexeddb` y Supabase simulado). Al escribirlas aparecieron cinco fallos, ya corregidos:
 - **La cola sin conexión no se drenaba al abrir la app.** El efecto miraba `text === 'Online'` (en la PWA instalada es «Híbrido») y el conteo del primer render, que siempre es 0. Las escrituras de una sesión anterior solo subían si la conexión se caía y volvía con la app abierta. Ahora se drena al abrir si hay cola y al reconectar.
@@ -176,6 +176,8 @@ Al escribirlas apareció un fallo grave, ya corregido:
 **Hecho (12/12/2026): recarga sin conexión.** Una prueba E2E nueva (`e2e/tests/offline-session.e2e.ts`) encontró dos fallos más, ya corregidos (manual §10.16):
 - **Recargar sin conexión mostraba la pantalla de entrada de 5 a 8 segundos.** `useUserProfile` no marcaba la carga al aparecer la sesión, y la petición del perfil se reintentaba unos 7 segundos antes de caer a la copia local. Ahora marca la carga, usa la copia local de inmediato sin red y pide el perfil real al volver la conexión.
 - **El calendario de Inicio lanzaba una excepción al salir de Inicio antes de 200 ms** (`scrollWidth` de un nodo desmontado). El temporizador se cancela al desmontar.
+
+**Hecho (12/12/2026): trabajo sin conexión.** La prueba E2E del cierre sin conexión (`e2e/tests/order-offline.e2e.ts`) encontró que **sin red la pantalla no reflejaba las escrituras**: el técnico pulsaba «Iniciar» y la orden seguía pendiente, así que no podía cerrar nada en campo. `useSupabaseQuery` no releía la caché tras una escritura local, y `addItem` sin red no guardaba el registro nuevo en la caché. Corregido con un aviso de cambios locales (`onLocalCacheChange`), manual §10.17. De paso: `Login` navegaba a `/dashboard`, que no existe, y el rebote a Inicio perdía el enlace abierto con la sesión vencida.
 
 Y confirmó un tercero, que corrige el PR #24 (pendiente de merge): **sin conexión, el usuario siguiente del mismo navegador ve la caché del anterior**, también de otra empresa. Cerrar sesión no borra IndexedDB. La prueba falla siempre en `main` y pasa con #24.
 

@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 // Tabla elegida en tiempo de ejecución: el tipado generado de Database no aplica.
 const fromTable = (table: string) => (supabase as unknown as SupabaseClient).from(table);
-import { offlineCache } from './useOfflineCache';
+import { offlineCache, notifyLocalCacheChange } from './useOfflineCache';
 import { useConnectivityStatus } from './useConnectivityStatus';
 import { toSnakeCase, snakeToCamel } from '../utils/caseConverter';
 
@@ -49,6 +49,9 @@ export function useSupabaseActions(
         const tempId = crypto.randomUUID?.()
           ?? `gen_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
         await offlineCache.enqueueWrite(collection, 'create', tempId, { ...data, id: tempId });
+        // También a la caché, para que el registro nuevo se vea sin conexión.
+        await offlineCache.set(collection, tempId, { ...data, id: tempId });
+        notifyLocalCacheChange(collection);
         return { data: { ...data, id: tempId }, error: null };
       }
 
@@ -94,6 +97,7 @@ export function useSupabaseActions(
         if (existing) {
           await offlineCache.set(collection, id, { ...existing, ...data });
         }
+        notifyLocalCacheChange(collection);
         return { error: null };
       }
 
@@ -135,6 +139,7 @@ export function useSupabaseActions(
         await offlineCache.enqueueWrite(collection, 'delete', id, {});
         // Eliminar del caché local inmediatamente
         await offlineCache.remove(collection, id);
+        notifyLocalCacheChange(collection);
         return { error: null };
       }
 
