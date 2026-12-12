@@ -935,7 +935,7 @@ formulario. Sin eso, navegar justo después de entrar podía perderse.
 temporizador leía `scrollWidth` de un nodo que ya no existía y lanzaba una excepción. Ahora el temporizador se cancela
 al desmontar y comprueba el nodo. Lo detectaron las pruebas E2E de forma intermitente.
 
-### La caché sin conexión de un usuario la ve el siguiente (pendiente del PR #24)
+### La caché sin conexión de un usuario la ve el siguiente (corregido en el PR #24)
 
 Comprobado con una prueba E2E determinista (12/12/2026): en el mismo navegador, el admin de la empresa A abre Máquinas y
 sale; entra el admin de la empresa B, se queda sin conexión y abre Máquinas: **ve las máquinas de A**. Cerrar sesión no
@@ -943,8 +943,16 @@ borra la caché de IndexedDB (`NavTicketOffline`), que es una sola para todo el 
 casualidad, cuando el Inicio de B alcanzaba a pedir las máquinas con conexión y su respuesta reemplazaba la caché.
 
 Afecta a dispositivos compartidos (una tableta del taller usada por varios técnicos) y a la vista previa del
-super_admin. El PR #24 (`fix/cache-por-empresa`) separa la caché por usuario y empresa; con él la prueba pasa (6 de 6
-corridas) y sin él falla siempre. La prueba queda lista para sumarse a ese PR.
+super_admin.
+
+Corrección (PR #24, `fix/cache-por-empresa`): cada registro de la caché y de la cola guarda `owner` =
+`usuario:empresa`, que `DataContext` fija con `offlineCache.setOwner` antes de que las consultas lean. Solo se lee y se
+envía lo del dueño actual; al cambiar de dueño se borra la caché ajena. Las escrituras pendientes de otro dueño se
+conservan hasta que ese usuario vuelva a entrar con su sesión. Los datos sin marca, guardados antes del cambio, pasan al
+primer usuario que entra en ese navegador, para que un técnico sin conexión no pierda sus datos al actualizar la app.
+
+Pruebas: `src/hooks/useOfflineCache.owner.test.ts` y la E2E `e2e/tests/offline-cache.e2e.ts`. Esta falla siempre sin la
+corrección (bloquea la consulta de máquinas de B para que la caché de A no se reemplace por casualidad).
 
 ## 10.17 Trabajo sin conexión: la pantalla no reflejaba las escrituras (12/12/2026)
 

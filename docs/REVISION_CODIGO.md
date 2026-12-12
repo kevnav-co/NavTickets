@@ -32,7 +32,7 @@ También aparecieron un aviso de seguridad que iba a poner rojo el CI y una list
 | # | Hallazgo | Estado |
 |---|---|---|
 | 1.1 | `dompurify` 3.4.17, que llega con `jspdf`, tiene una vulnerabilidad alta (GHSA-qm7q-q8h9-jg8q). El CI exige 0 vulnerabilidades altas en las dependencias de producción, así que el próximo PR habría salido rojo. El riesgo real era bajo: la app no usa `jspdf.html()`. | **Hecho.** Fijado en 3.5.0 con `overrides` en `package.json`. No se usó la 3.5.1 porque tenía 6 días. |
-| 1.2 | Despliegues bloqueados: el token de Vercel guardado en el entorno ya no es válido (Vercel responde «User not found»). El PR #24, que separa por empresa la caché sin conexión, sigue sin desplegar. | **Del dueño:** generar un token nuevo o desplegar con `npm run deploy`. |
+| 1.2 | Despliegues bloqueados: el token de Vercel guardado en el entorno ya no es válido (Vercel responde «User not found»). Lo mergeado desde el PR #24 (caché sin conexión por usuario y empresa) hasta el #36 (trabajo sin conexión) sigue sin desplegar. | **Del dueño:** generar un token nuevo o desplegar con `npm run deploy`. |
 | 1.3 | Usar repuestos en una orden no descuenta el stock y no hay aviso de stock bajo, solo un color en la lista. Quitar un repuesto de la orden no tenía manejo de errores. (Corrección: el fallo al guardar repuestos sí se mostraba en un modal.) | **Hecho** (08/12/2026, migración 055, manual §10.12). |
 | 1.4 | El usuario `superadmin` usa la misma clave que la demo, y la protección de Supabase Auth contra claves filtradas está apagada. | **Del dueño:** cambiar la clave y activar «Leaked password protection» en Authentication → Settings. |
 
@@ -142,7 +142,7 @@ Ordenadas por valor para una empresa de mantenimiento industrial:
 | `src/context` | 1 / 4 |
 | `src/components` | 6 / 95 |
 | `supabase/functions` | 9 / 37 de lógica de `_shared`, y el control de acceso de las 17 funciones desplegadas (todas menos `seed-demo`; 11/12/2026) |
-| `e2e/` (Playwright) | 5 archivos, 14 casos contra Supabase local (12/12/2026) |
+| `e2e/` (Playwright) | 6 archivos, 15 casos contra Supabase local (12/12/2026) |
 
 **Hecho (11/12/2026): hooks de datos.** `useSyncManager`, `useSupabaseActions`, `useFileHandler` y `useOrderForm` tienen pruebas (49 casos, con IndexedDB simulada por `fake-indexeddb` y Supabase simulado). Al escribirlas aparecieron cinco fallos, ya corregidos:
 - **La cola sin conexión no se drenaba al abrir la app.** El efecto miraba `text === 'Online'` (en la PWA instalada es «Híbrido») y el conteo del primer render, que siempre es 0. Las escrituras de una sesión anterior solo subían si la conexión se caía y volvía con la app abierta. Ahora se drena al abrir si hay cola y al reconectar.
@@ -179,7 +179,7 @@ Al escribirlas apareció un fallo grave, ya corregido:
 
 **Hecho (12/12/2026): trabajo sin conexión.** La prueba E2E del cierre sin conexión (`e2e/tests/order-offline.e2e.ts`) encontró que **sin red la pantalla no reflejaba las escrituras**: el técnico pulsaba «Iniciar» y la orden seguía pendiente, así que no podía cerrar nada en campo. `useSupabaseQuery` no releía la caché tras una escritura local, y `addItem` sin red no guardaba el registro nuevo en la caché. Corregido con un aviso de cambios locales (`onLocalCacheChange`), manual §10.17. De paso: `Login` navegaba a `/dashboard`, que no existe, y el rebote a Inicio perdía el enlace abierto con la sesión vencida.
 
-Y confirmó un tercero, que corrige el PR #24 (pendiente de merge): **sin conexión, el usuario siguiente del mismo navegador ve la caché del anterior**, también de otra empresa. Cerrar sesión no borra IndexedDB. La prueba falla siempre en `main` y pasa con #24.
+Y confirmó un tercero, corregido en el PR #24 (`offlineCache.setOwner`, manual §10.16): **sin conexión, el usuario siguiente del mismo navegador ve la caché del anterior**, también de otra empresa. Cerrar sesión no borra IndexedDB. La prueba (`e2e/tests/offline-cache.e2e.ts`) falla siempre sin la corrección.
 
 De paso se vio que la semilla de las pruebas no puede borrar una empresa con repuestos registrados en órdenes si empieza por la empresa: el trigger de la 055 anota la devolución contra una empresa que ya se está borrando. `delete-company` no tiene ese problema porque `admin_delete_company_rows` borra primero las órdenes; la semilla sigue el mismo orden.
 
