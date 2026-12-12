@@ -1,20 +1,12 @@
 import { ALLOWED_COMPANY_IMAGE_TYPES, extensionForImageType, isAllowedImageType } from '../utils/storagePath';
 import { supabase } from './supabase';
 import type { Database } from '../../supabase/types';
-
-type UserUpdate = Database['public']['Tables']['users']['Update'];
 import { CompanyConfig } from '../types/company';
 import { User } from '../types';
+import { callEdgeFunction } from './edgeFunctions';
+import { toSnakeCase } from '../utils/caseConverter';
 
-/** Helper to convert camelCase keys to snake_case for Supabase storage. */
-function toSnakeCase(obj: Record<string, any>): Record<string, any> {
-  const result: Record<string, any> = {};
-  for (const [key, value] of Object.entries(obj)) {
-    const snake = key.replace(/[A-Z]/g, m => '_' + m.toLowerCase());
-    result[snake] = value;
-  }
-  return result;
-}
+type UserUpdate = Database['public']['Tables']['users']['Update'];
 
 /** Normalizes a company row from Supabase (snake_case) to the app's camelCase shape.
  *  Las columnas jsonb (`theme`, `features`, `auth`, `tabs`) ya vienen parseadas
@@ -89,24 +81,11 @@ export interface BootstrapCompanyResult {
 export async function bootstrapCompany(
   payload: BootstrapCompanyPayload
 ): Promise<BootstrapCompanyResult> {
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
-  const { data: { session } } = await supabase.auth.getSession();
-  const response = await fetch(
-    `${supabaseUrl}/functions/v1/create-company`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${session?.access_token ?? ''}`,
-      },
-      body: JSON.stringify(payload),
-    }
-  );
-  const result = (await response.json()) as BootstrapCompanyResult;
-  if (!response.ok) {
-    return { ok: false, error: result.error || 'Error al crear la empresa' };
+  try {
+    return await callEdgeFunction<BootstrapCompanyResult>('create-company', payload, { fallbackError: 'Error al crear la empresa' });
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Error al crear la empresa' };
   }
-  return result;
 }
 
 export async function updateCompany(companyId: string, data: Partial<Omit<CompanyConfig, 'id'>>): Promise<void> {
@@ -197,16 +176,7 @@ export interface DeleteCompanyResult {
  * `delete-company`). `confirmName` debe ser el nombre exacto de la empresa.
  */
 export async function deleteCompany(companyId: string, confirmName: string): Promise<DeleteCompanyResult> {
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
-  const { data: { session } } = await supabase.auth.getSession();
-  const response = await fetch(`${supabaseUrl}/functions/v1/delete-company`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
-    body: JSON.stringify({ companyId, confirmName }),
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || 'No se pudo borrar la empresa');
-  return result as DeleteCompanyResult;
+  return callEdgeFunction<DeleteCompanyResult>('delete-company', { companyId, confirmName }, { fallbackError: 'No se pudo borrar la empresa' });
 }
 
 export interface AuditEntry {
@@ -262,18 +232,7 @@ export async function listUsersByCompany(companyId: string): Promise<User[]> {
 // sesión) vía la Edge Function `create-user`. Un simple INSERT en `users` no
 // basta: la app loguea contra auth.users (AuthContext → signInWithPassword).
 export async function adminCreateUser(data: Omit<Record<string, any>, 'id'>): Promise<string> {
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
-  const { data: { session } } = await supabase.auth.getSession();
-  const response = await fetch(
-    `${supabaseUrl}/functions/v1/create-user`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
-      body: JSON.stringify({ ...data }),
-    }
-  );
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'Error al crear el usuario');
+  const result = await callEdgeFunction<{ userId: string }>('create-user', data, { fallbackError: 'Error al crear el usuario' });
   return result.userId;
 }
 
@@ -293,18 +252,7 @@ export async function adminUpdateUser(userId: string, data: Partial<Record<strin
 // actualiza Supabase Auth y marca must_reset_password=true para forzar el cambio
 // en el próximo login. Identifica al admin por su access_token de sesión.
 export async function adminUpdateUserPassword(userId: string, newPassword: string): Promise<void> {
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
-  const { data: { session } } = await supabase.auth.getSession();
-  const response = await fetch(
-    `${supabaseUrl}/functions/v1/update-user-password`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
-      body: JSON.stringify({ userId, newPassword }),
-    }
-  );
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'Error al resetear la contraseña');
+  await callEdgeFunction('update-user-password', { userId, newPassword }, { fallbackError: 'Error al resetear la contraseña' });
 }
 
 export async function adminDeleteUser(userId: string): Promise<void> {

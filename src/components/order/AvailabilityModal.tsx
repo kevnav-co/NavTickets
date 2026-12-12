@@ -98,7 +98,7 @@ const AvailabilityModal: React.FC<AvailabilityModalProps> = ({ technician, order
         newStartTotalMinutes = Math.max(6 * 60, Math.min(newStartTotalMinutes, (23 * 60) - draftSlot.durationMinutes));
         setDraftSlot(prev => prev ? { ...prev, hour: Math.floor(newStartTotalMinutes / 60), minute: newStartTotalMinutes % 60 } : null);
       } else if (dragAction === 'resize-bottom') {
-        let newDuration = Math.max(15, initialDuration.current + snappedMinutesMoved);
+        const newDuration = Math.max(15, initialDuration.current + snappedMinutesMoved);
         setDraftSlot(prev => prev ? { ...prev, durationMinutes: newDuration } : null);
       }
     };

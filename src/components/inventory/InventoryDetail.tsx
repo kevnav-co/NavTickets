@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { X, Pencil, Trash2, Package, Hash, AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { useData } from '../../context/DataContext';
+import { useData, useEnsureInventory } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import PERMISSIONS, { hasPermission } from '../../permissions';
 import { notify } from '../../utils/notify';
+import InventoryMovements from './InventoryMovements';
 
 const InventoryDetail: React.FC = () => {
   const { getInventoryItemById, deleteItem } = useData();
+  useEnsureInventory();
   const { currentUser } = useAuth();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -67,7 +69,7 @@ const InventoryDetail: React.FC = () => {
       <div className="w-full max-w-2xl mx-auto p-4">
         <div className="bg-raised rounded-[2rem] shadow-sm border border-line-soft overflow-hidden">
           <div className={`p-6 relative ${low ? 'bg-red-50' : 'bg-raised'}`}>
-            <div className="absolute left-0 top-0 bottom-0 w-1.5 ${low ? 'bg-red-500' : 'bg-emerald-500'}" />
+            <div className={`absolute left-0 top-0 bottom-0 w-1.5 ${low ? 'bg-red-500' : 'bg-emerald-500'}`} />
             <div className="flex items-start gap-4">
               <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center shrink-0">
                 <Package className="text-primary" size={26} />
@@ -102,6 +104,8 @@ const InventoryDetail: React.FC = () => {
             <Row label="Umbral stock bajo" value={item.lowStockThreshold} />
           </div>
         </div>
+
+        <InventoryMovements itemId={item.id} unit={item.unit} />
 
         <div className="flex gap-3 mt-6">
           {canEdit && (

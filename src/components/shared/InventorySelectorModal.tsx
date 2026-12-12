@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { InventoryItem, OrderInventoryLine } from '../../types';
 import { X, Search, Package, Check, Minus, Plus, AlertTriangle } from 'lucide-react';
+import { stockAfterChange, stockLevel } from '../../utils/inventoryStock';
 
 interface InventorySelectorModalProps {
   isOpen: boolean;
@@ -21,6 +22,12 @@ const InventorySelectorModal: React.FC<InventorySelectorModalProps> = ({
   // quantityOut keyed por inventoryItemId.
   const [lines, setLines] = useState<Record<string, number>>({});
   const [query, setQuery] = useState('');
+  // Lo que la orden ya tenía: el stock mostrado ya lo descuenta (migración 055).
+  const initialQty = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const l of initialLines) m[l.inventoryItemId] = l.quantityOut;
+    return m;
+  }, [initialLines]);
 
   useEffect(() => {
     if (isOpen) {
@@ -100,6 +107,17 @@ const InventorySelectorModal: React.FC<InventorySelectorModalProps> = ({
                       {low && <AlertTriangle size={10} className="inline -mt-0.5 mr-0.5" />}
                       Stock: {item.quantity} {item.unit}
                     </p>
+                    {qty !== (initialQty[item.id] || 0) && (() => {
+                      const after = stockAfterChange(item.quantity ?? 0, initialQty[item.id] || 0, qty);
+                      const level = stockLevel(after, item.lowStockThreshold ?? 0);
+                      return (
+                        <p className={`text-[11px] font-bold ${level === 'negative' ? 'text-red-600' : level === 'low' ? 'text-amber-600' : 'text-ink-faint'}`}>
+                          {level === 'negative'
+                            ? `No alcanza: faltan ${Math.abs(after)} ${item.unit}`
+                            : `Quedarán ${after} ${item.unit}${level === 'low' ? ' (bajo el mínimo)' : ''}`}
+                        </p>
+                      );
+                    })()}
                   </div>
 
                   {selected ? (

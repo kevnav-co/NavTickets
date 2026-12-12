@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { X, Save, Loader2, Hash, Package, Coins, AlertTriangle, Ruler } from 'lucide-react';
 import { InventoryItem } from '../../types';
-import { useData } from '../../context/DataContext';
+import { useData, useEnsureInventory } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import { useValidatedActions } from '../../hooks/useValidatedActions';
 import { InventoryItemSchema } from '../../schemas/inventory.schema';
@@ -24,6 +24,7 @@ const UNITS = ['unidad', 'lt', 'kg', 'gl', 'mt', 'par'];
 
 const InventoryForm: React.FC = () => {
   const { inventoryItems } = useData();
+  useEnsureInventory();
   const { addValidated, updateValidated } = useValidatedActions();
   const { currentUser } = useAuth();
   const { id } = useParams<{ id: string }>();

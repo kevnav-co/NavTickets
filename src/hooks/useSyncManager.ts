@@ -8,6 +8,27 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 const fromTable = (table: string) => (supabase as unknown as SupabaseClient).from(table);
 import { toSnakeCase } from '../utils/caseConverter';
 
+/**
+ * ¿El fallo es pasajero (vale la pena reintentar sin gastar intentos)?
+ * - Sin respuesta (`status` 0: `fetch` falló), 408, 429 o 5xx: red o servidor.
+ * - Sesión vencida o inválida (`PGRST301`–`PGRST303`): al volver la conexión el
+ *   token se renueva y la misma escritura pasa.
+ * Un 4xx con código de Postgres (`42501` permisos, `23505` duplicado…) es un
+ * rechazo de la base: reintentarlo no cambia nada.
+ * Sin `status` (no debería pasar con supabase-js), decide la ausencia de `code`.
+ */
+const SESSION_ERROR_CODES = new Set(['PGRST301', 'PGRST302', 'PGRST303']);
+
+export function isTransientError(
+  error: { code?: string | null } | null | undefined,
+  status?: number,
+): boolean {
+  if (!error) return false;
+  if (error.code && SESSION_ERROR_CODES.has(error.code)) return true;
+  if (typeof status === 'number') return status === 0 || status === 408 || status === 429 || status >= 500;
+  return !error.code;
+}
+
 interface SyncManagerResult {
   isSyncing: boolean;
   pendingCount: number;
@@ -32,7 +53,7 @@ interface SyncManagerResult {
  *   Dexie antes de que alguien entre.
  */
 export function useSyncManager(enabled: boolean = true): SyncManagerResult {
-  const { isOnline, text: connectionText } = useConnectivityStatus();
+  const { isOnline } = useConnectivityStatus();
   const [isSyncing, setIsSyncing] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
@@ -77,30 +98,37 @@ export function useSyncManager(enabled: boolean = true): SyncManagerResult {
         try {
           const table = write.collection;
           let error: any = null;
+          let status: number | undefined;
 
           switch (write.action) {
             case 'create': {
               // Upsert idempotente: el id de `write.data` es el UUID del cliente
               // (ver addItem offline en useSupabaseActions) → retry sin duplicar.
-              const { error: e } = await fromTable(table)
-                .upsert(toSnakeCase(write.data), { onConflict: 'id' });
-              error = e;
+              ({ error, status } = await fromTable(table)
+                .upsert(toSnakeCase(write.data), { onConflict: 'id' }));
               break;
             }
             case 'update': {
-              const { error: e } = await fromTable(table)
+              ({ error, status } = await fromTable(table)
                 .update(toSnakeCase(write.data))
-                .eq('id', write.docId);
-              error = e;
+                .eq('id', write.docId));
               break;
             }
             case 'delete': {
-              const { error: e } = await fromTable(table)
+              ({ error, status } = await fromTable(table)
                 .delete()
-                .eq('id', write.docId);
-              error = e;
+                .eq('id', write.docId));
               break;
             }
+          }
+
+          if (error && isTransientError(error, status)) {
+            // Red caída, servidor que no contesta o sesión vencida: no es culpa de
+            // la operación, así que no gasta reintentos. Se corta el lote
+            // para no aplicar las siguientes fuera de orden; se reintenta luego.
+            failedCount++;
+            console.warn(`[SyncManager] Sin conexión con la base; se reintentará más tarde:`, error.message);
+            break;
           }
 
           if (error) {
@@ -118,8 +146,10 @@ export function useSyncManager(enabled: boolean = true): SyncManagerResult {
             await offlineCache.removePendingWrite(write.id!);
           }
         } catch (err: any) {
+          // Una excepción (no un error devuelto por PostgREST) es de red: igual que arriba.
           failedCount++;
           console.warn(`[SyncManager] Error en lote:`, err.message);
+          break;
         }
       }
 
@@ -136,23 +166,6 @@ export function useSyncManager(enabled: boolean = true): SyncManagerResult {
     }
   }, [isOnline, updatePendingCount]);
 
-  // ─── Efecto: detectar reconexión ───────────────────────────────────────────
-
-  useEffect(() => {
-    if (!enabled) return;
-
-    if (!wasOfflineRef.current && !isOnline) {
-      wasOfflineRef.current = true;
-    }
-
-    if (wasOfflineRef.current && isOnline) {
-      console.log('[SyncManager] Conexión recuperada, iniciando sincronización...');
-      wasOfflineRef.current = false;
-      const timer = setTimeout(() => triggerSync(), 3000); // Esperar 3s para estabilizar
-      return () => clearTimeout(timer);
-    }
-  }, [enabled, isOnline, triggerSync]);
-
   // ─── Efecto: conteo inicial y polling ──────────────────────────────────────
 
   useEffect(() => {
@@ -162,16 +175,28 @@ export function useSyncManager(enabled: boolean = true): SyncManagerResult {
     return () => clearInterval(interval);
   }, [enabled, updatePendingCount]);
 
-  // ─── Sincronizar también cuando cambia connectionText ───────────────────────
+  // ─── Efecto: sincronizar al reconectar o al encontrar pendientes ────────────
+  // Dos casos: la conexión vuelve (se drena aunque el conteo aún no se haya
+  // actualizado) o la app abre con cola de una sesión anterior. Antes el segundo
+  // caso miraba `text === 'Online'` y el conteo del primer render (siempre 0),
+  // así que nunca se disparaba, y en la PWA instalada el texto es «Híbrido».
+
+  const hasPending = pendingCount > 0;
 
   useEffect(() => {
     if (!enabled) return;
-    if (connectionText === 'Online' && pendingCount > 0 && !syncingRef.current) {
-      const timer = setTimeout(() => triggerSync(), 5000);
-      return () => clearTimeout(timer);
+    if (!isOnline) {
+      wasOfflineRef.current = true;
+      return;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, connectionText]);
+    const reconnected = wasOfflineRef.current;
+    wasOfflineRef.current = false;
+    if (!reconnected && !hasPending) return;
+    if (reconnected) console.log('[SyncManager] Conexión recuperada, iniciando sincronización...');
+    // Esperar a que la conexión se estabilice antes de drenar.
+    const timer = setTimeout(() => triggerSync(), reconnected ? 3000 : 5000);
+    return () => clearTimeout(timer);
+  }, [enabled, isOnline, hasPending, triggerSync]);
 
   return {
     isSyncing,

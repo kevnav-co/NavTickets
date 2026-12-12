@@ -13,7 +13,7 @@ import { Shield, ArrowLeft, Building2, Bot, History } from 'lucide-react';
 import CompanyList from './CompanyList';
 import CompanyForm from './CompanyForm';
 import CompanyUserManager from './CompanyUserManager';
-import Toast from '../ui/Toast';
+import { notify } from '../../utils/notify';
 import { useAuth } from '../../context/AuthContext';
 import { useCompany } from '../../context/CompanyContext';
 
@@ -51,7 +51,6 @@ const AdminPanel: React.FC = () => {
   const [view, setView] = useState<AdminView>('list');
   const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
   const [editingCompanyId, setEditingCompanyId] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
 
   const handleEdit = (companyId: string) => {
     setEditingCompanyId(companyId);
@@ -76,13 +75,13 @@ const AdminPanel: React.FC = () => {
     if (ok) {
       navigate('/', { replace: true });
     } else {
-      setToast('No se pudo iniciar la vista previa. Verifica tu sesión.');
+      notify.error('No se pudo iniciar la vista previa. Verifica tu sesión.');
     }
   };
 
   const handleFormSaved = (message: string) => {
     setView('list');
-    setToast(message);
+    notify.success(message);
   };
 
   const handleFormCancel = () => {
@@ -178,7 +177,7 @@ const AdminPanel: React.FC = () => {
               onCreate={handleCreate}
               onManageUsers={handleManageUsers}
               onPreview={handlePreview}
-              onNotify={setToast}
+              onNotify={notify.success}
             />
           )}
 
@@ -213,9 +212,9 @@ const AdminPanel: React.FC = () => {
               key={ownCompanyId ?? 'self'}
               companyId={ownCompanyId}
               onSaved={msg => {
-                setToast(msg);
+                notify.success(msg);
                 // Tras guardar la configuración de la propia empresa, volver al
-                // inicio de la app (el toast alcanza a mostrarse ~un segundo).
+                // inicio de la app (el aviso sigue visible al volver al inicio).
                 setTimeout(() => navigate('/'), 900);
               }}
               onCancel={() => navigate('/')}
@@ -224,15 +223,13 @@ const AdminPanel: React.FC = () => {
           {assistantEnabled && (selfSection === 'asistente' || assistantVisited) && (
             <div hidden={selfSection !== 'asistente'}>
               <Suspense fallback={<div className="py-20 text-center text-sm text-ink-faint">Cargando…</div>}>
-                <AssistantSettingsSection key={ownCompanyId ?? 'self'} onSaved={setToast} />
+                <AssistantSettingsSection key={ownCompanyId ?? 'self'} onSaved={notify.success} />
               </Suspense>
             </div>
           )}
         </>
       )}
 
-      {/* Toast de confirmación */}
-      <Toast message={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 };

@@ -3,7 +3,7 @@
     "target": "ESNext",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "types": ["node", "@vercel/node"],
+    "types": ["node"],
     "skipLibCheck": true,
     "strict": true,
     "esModuleInterop": true,

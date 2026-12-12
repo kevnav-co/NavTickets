@@ -293,8 +293,7 @@ const ClientForm: React.FC = () => {
         const changedData: Partial<Client> = Object.keys(formData).reduce((acc, key) => {
           const clientKey = key as keyof Client;
           if (formData[clientKey] !== clientToEdit[clientKey]) {
-            // @ts-ignore
-            acc[clientKey] = formData[clientKey];
+            (acc as Record<string, unknown>)[clientKey] = formData[clientKey];
           }
           return acc;
         }, {} as Partial<Client>);

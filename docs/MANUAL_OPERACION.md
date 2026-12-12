@@ -708,6 +708,291 @@ La respuesta resume lo hecho: `maintenance`, `warranty` y `emails` (`sent`, `fai
 
 Pruebas: `supabase/functions/_shared/reminders/reminderEmail.test.ts`.
 
+## 10.12 Inventario real: descuento de stock e historial (migración 055)
+
+**Antes.** Las líneas de repuestos de una orden (`order_inventory_lines`) solo registraban qué se usó: el stock
+se llevaba a mano y no había aviso de stock bajo.
+
+**Cómo funciona ahora**, todo en la base con triggers (`supabase/migrations/055_inventory_stock_movements.sql`):
+
+| Acción en la orden | Efecto en el stock |
+|---|---|
+| Registrar un repuesto | Baja la cantidad registrada |
+| Cambiar la cantidad | Ajusta solo la diferencia |
+| Cambiar el repuesto de la línea | Devuelve al anterior y descuenta del nuevo |
+| Quitar el repuesto, o borrar la orden | Devuelve la cantidad |
+| Reenvío de la cola sin conexión (mismo dato) | Nada: no descuenta dos veces |
+
+- Cada cambio queda en **`inventory_movements`**: repuesto, cantidad (negativa = salida), saldo resultante, orden (id y número, que se conserva aunque se borre la orden), autor y fecha. Es de solo lectura para la app: lo escriben los triggers.
+- El detalle de cada repuesto muestra sus últimos 30 movimientos.
+- El descuento lo hace la base (`SECURITY DEFINER`), así que vale también para el técnico, que registra repuestos pero no puede editar el stock a mano.
+- El stock **puede quedar negativo**: el repuesto ya se usó en campo, y el número negativo indica que el inventario no cuadra y hay que ajustarlo.
+- El selector de repuestos de la orden muestra cuánto quedará («Quedarán N», en ámbar si queda bajo el mínimo) o «No alcanza: faltan N».
+
+**Aviso de stock bajo.**
+- Cuando un repuesto con mínimo (`low_stock_threshold` > 0) **cruza** ese mínimo, llega un aviso a la campana de los usuarios admin y aux_admin de la empresa, con enlace al repuesto.
+- No se repite mientras siga bajo el mínimo.
+- No salta para los repuestos que ya estaban bajo el mínimo antes de la migración: el 08/12/2026 eran 50 de 103.
+
+**Datos anteriores.** Las 233 líneas registradas antes de la 055 no se descontaron: ese stock se ajustaba a mano.
+El descuento empieza con las líneas nuevas. Conviene hacer un conteo físico y corregir las cantidades desde
+Inventario → Editar.
+
+**Aplicada en producción el 08/12/2026**, en una transacción con su registro en `schema_migrations`. Verificación
+dentro de una transacción no confirmada, para no tocar datos:
+- el técnico `pl_tec1` registró 2 «Moldes de inyección (set 4)» en la orden #46;
+- el stock pasó de 4 a 2, con el movimiento `-2 / order_line_added / orden #46` y el técnico como autor;
+- al cruzar el mínimo (2) saltó el aviso a admin y aux_admin;
+- tras deshacer la transacción, el stock volvió a 4, sin movimientos ni avisos.
+
+El frontend (historial y avisos del selector) queda pendiente de desplegar: el token de Vercel no es válido.
+
+Prueba SQL: `supabase/tests/inventory_rls.sql` (18 comprobaciones).
+
+## 10.13 Endurecimiento de la base (migración 056)
+
+Corrige lo que señalaban los asesores de seguridad y rendimiento de Supabase (revisión del código, §4 y §5).
+No cambia el comportamiento de la app, salvo el arreglo de las notificaciones.
+
+| Cambio | Detalle |
+|---|---|
+| `search_path` fijo | 9 funciones (`update_updated_at_column`, `normalize_company_config`, `try_parse_date`…), con `ALTER FUNCTION … SET`, sin tocar los cuerpos |
+| Sin sesión no se ejecutan funciones privilegiadas | Se quitó `EXECUTE` a `anon`/`PUBLIC` en 13 funciones `SECURITY DEFINER`. Los helpers de RLS y las RPC siguen para `authenticated`; a las funciones de trigger se les quitó también a `authenticated`, porque el permiso solo se comprueba al crear el trigger |
+| RLS calculada una vez por consulta | 8 políticas usan `(select auth.uid())` / `(select helper())`. `equipment_orders` y `task_participants` pasan a `current_company_id()` y respetan la suspensión de empresas |
+| `companies` | De 5 políticas solapadas a una por acción: `companies_read`, `companies_update` y `companies_superadmin_insert`, solo para `authenticated` |
+| Borrar notificaciones | `notif_delete_own`, que solo existía en producción, comparaba `auth.uid()` con `notifications.user_id` (el id de `users`). Como ningún usuario tiene los dos ids iguales (0 de 35), **nadie podía borrar sus notificaciones**. Ahora compara con `current_user_id()` |
+| Índices | 13 claves foráneas sin índice ahora lo tienen |
+
+**Además (fuera de la migración):** se borró de producción la Edge Function `seed-demo`. El código sigue en el
+repositorio para sembrar datos de demostración en otro proyecto.
+
+**Regla para funciones nuevas:** toda función `SECURITY DEFINER` lleva `SET search_path = public, pg_temp`,
+`REVOKE … FROM PUBLIC, anon` y `GRANT … TO authenticated` solo si la app la llama.
+
+**No incluido:**
+- mover `pg_net` fuera de `public`, porque obliga a revisar todos los triggers que la usan;
+- la protección de claves filtradas, que es un ajuste del dueño en Authentication → Settings → «Leaked password protection»;
+- borrar los índices «sin uso», porque las tablas son pequeñas, las estadísticas recientes y algunos sirven a consultas raras pero necesarias.
+
+**Aplicada en producción el 08/12/2026**, en una transacción con su registro en `schema_migrations`. Resultado de
+los asesores:
+
+| Asesor | Antes | Después |
+|---|---|---|
+| `function_search_path_mutable` | 9 | 0 |
+| `anon_security_definer_function_executable` | 13 | 0 |
+| `authenticated_security_definer_function_executable` | 26 | 20: RPC y helpers que validan permisos por dentro |
+| `auth_rls_initplan` | 8 | 0 |
+| `multiple_permissive_policies` | 12 | 0 |
+| `unindexed_foreign_keys` | 13 | 0 |
+
+Verificación:
+- Recorrido de la app contra producción como `pl_admin` (10 pestañas) y `superadmin` (panel, auditoría y estadísticas): sin errores de consola ni respuestas 4xx de la API.
+- En una transacción no confirmada, `pl_admin` borró una notificación propia (1 fila) y ninguna ajena (0).
+
+Prueba SQL: `supabase/tests/hardening_rls.sql` (20 comprobaciones).
+
+## 10.14 Pruebas de las Edge Functions y dos correcciones de recuperación de clave (11/12/2026)
+
+`supabase/functions/_test/edge-functions.test.ts` carga el `index.ts` real de cada función en Vitest, con `Deno` y
+Supabase simulados (`_test/harness.ts`, base en memoria que anota cada escritura), y comprueba quién puede
+llamarla. Corre con `npm test` y en el CI. Cubre:
+
+- **Contrato:**
+  - toda función con `verify_jwt = false` en `config.toml` exige el secreto del webhook o del cron, o está en la lista de públicas a propósito (`assistant-chat`, `request-password-reset` y `reset-password-with-token`);
+  - toda función que llama el navegador responde CORS.
+- **CORS:** el preflight responde solo al origen de la app, y los rechazos también llevan la cabecera.
+- **Webhooks y cron:**
+  - sin secreto, con uno falso o con la service role en lugar del secreto: 401 sin tocar la base;
+  - sin `WEBHOOK_SECRET` configurado, todo se rechaza;
+  - una sesión de super_admin no basta para las tareas programadas.
+- **Funciones con sesión:**
+  - rol y empresa en `create-user` (un admin no crea fuera de su empresa ni asigna `developer`/`super_admin`);
+  - solo super_admin en `create-company` y `delete-company`, con el nombre exacto y nunca la empresa propia;
+  - en `update-user-password`, cada uno cambia su clave, un admin solo la de usuarios de su empresa y nunca la de una cuenta protegida.
+- **Recuperación de clave:**
+  - la respuesta es la misma exista o no el usuario;
+  - el token se guarda solo hasheado y sirve una sola vez;
+  - un token vencido no sirve.
+
+Las pruebas no simulan RLS; eso lo cubren los `supabase/tests/*_rls.sql`.
+
+**Correcciones** (desplegadas en producción el 11/12/2026: `update-user-password` v30 y `request-password-reset` v28):
+
+| Problema | Efecto | Corrección |
+|---|---|---|
+| `update-user-password` solo impedía a un admin resetear a un `super_admin` | Un admin podía ponerle clave a un `developer` de su empresa y entrar con esa cuenta, aunque solo el super_admin asigna o retira ese rol (trigger de la 037) | `PROTECTED_ROLES`: la clave de un `super_admin` o un `developer` solo la resetea un super_admin |
+| `request-password-reset` buscaba el usuario con `ilike` sin escapar | `_` y `%` son comodines (y PostgREST trata `*` como `%`): «pl_admin» también encontraba «plXadmin», y «%» mandaba el correo al primer usuario. El enlace siempre va al correo del dueño, pero cualquiera podía disparar correos e invalidar el enlace vigente de otro | `escapeLikePattern` y rechazo de `*`. Comprobado en Postgres: `'plXadmin' ilike 'pl\_admin'` es falso |
+
+**Despliegue (11/12/2026).** Desde `main` (commit `8688f82`), sin Docker:
+
+```bash
+SUPABASE_ACCESS_TOKEN=<token> npx supabase functions deploy update-user-password request-password-reset --project-ref hvysnxvuyexacktlwsbm --use-api
+```
+
+La CLI 3.x pide confirmación antes de tocar producción; en una ejecución sin terminal interactiva hay que añadir
+`--yes`. `verify_jwt` sale de `config.toml` y quedó igual que antes: `true` en `update-user-password` y `false` en
+`request-password-reset`.
+
+Verificación hecha después del despliegue, sin tocar cuentas reales:
+
+| Prueba | Resultado |
+|---|---|
+| `npx supabase functions list` | `update-user-password` v30 (`verify_jwt` true) y `request-password-reset` v28 (`verify_jwt` false), ambas `ACTIVE` |
+| Preflight `OPTIONS` desde `https://navtickets.vercel.app` a las dos funciones | 204 con `Access-Control-Allow-Origin` de la app |
+| Preflight desde un origen ajeno | Sin `Access-Control-Allow-Origin` para ese origen |
+| `POST` a `update-user-password` sin token | 401 (`UNAUTHORIZED_NO_AUTH_HEADER`) |
+| `POST` a `request-password-reset` con un usuario inexistente y con `*` | 200 `{"ok":true}` en ambos casos |
+| Tokens creados en `password_reset_tokens` por esas pruebas | 0 |
+
+## 10.15 Pruebas de extremo a extremo y valores por defecto en las actualizaciones (11/12/2026)
+
+### Pruebas de extremo a extremo
+
+`e2e/` contiene pruebas de Playwright que abren la app compilada en Chromium y la usan como una persona, contra un
+Supabase **local** en Docker con todas las migraciones del repositorio (Auth, PostgREST, RLS, Storage y Realtime reales).
+Corren en el CI (job «Extremo a extremo») y en local:
+
+```bash
+npm run e2e:supabase
+```
+
+```bash
+npm run test:e2e
+```
+
+```bash
+npm run e2e:supabase:stop
+```
+
+| Pieza | Qué hace |
+|---|---|
+| `e2e/support/supabase.ts` | Lee la URL y las claves de `supabase status` (las de demostración de la CLI, iguales en todas las instalaciones). **Se niega a correr si la URL no es de esta máquina**: las pruebas crean y borran datos. Fija la CLI en `supabase@3.4.0` |
+| `e2e/global-setup.ts` y `e2e/support/seed.ts` | Antes de cada corrida borran y recrean dos empresas de prueba, tres cuentas (admin, técnico y el admin de la otra empresa), cliente, máquina, repuesto y una orden pendiente. La contraseña se genera al azar en cada corrida |
+| `e2e/support/test.ts` | Cada prueba falla si la página lanza una excepción, escribe un `console.error`, recibe un 4xx/5xx de la API o de Storage, o intenta hablar con un Supabase en la nube (esa petición se aborta) |
+| `e2e/playwright.config.ts` | Compila la app con la URL local en `dist-e2e/` (no pisa `dist/`) y la sirve con `vite preview`. Un solo worker y sin reintentos, para que un fallo intermitente se vea |
+
+Recorridos cubiertos:
+
+- **Entrada:** la clave equivocada muestra el error; el admin entra y ve su empresa; el técnico no puede abrir la gestión del equipo.
+- **Navegación:** todas las pestañas del admin y los enlaces directos a orden, cliente, máquina y repuesto abiertos en una pestaña nueva. Este último caso fue el del fallo de las listas vacías (§2.1 de la revisión), y la prueba lo detecta si se quita `useEnsureEquipment`.
+- **Aislamiento:** el admin de otra empresa no ve los clientes de esta, ni por la lista ni por enlace directo.
+- **Inventario:** el admin registra dos repuestos en la orden y el stock baja de 10 a 8 con su movimiento.
+- **Cierre de orden:** el técnico inicia la orden, sube fotos de antes y después al bucket privado, agrega el procedimiento, las observaciones, el aprobador y las dos firmas, y la cierra. La prueba comprueba en la base el estado, los datos de cierre, que las fotos existen en Storage y que la orden conserva su máquina.
+
+Si una imagen de Docker Hub responde 429 (límite de descargas), basta esperar y repetir `npm run e2e:supabase`.
+
+### Valores por defecto de Zod en las actualizaciones parciales (corregido)
+
+En Zod 4 (en el proyecto desde el 21/08/2026), `schema.partial()` sigue aplicando los `.default()`. `updateValidated` lo
+usaba, así que cada actualización enviaba también los campos que faltaban con su valor por defecto:
+
+| Acción | Lo que se escribía además |
+|---|---|
+| Iniciar una orden | `equipment_ids: []`, `observations: ""`, `procedures: []`: la orden perdía sus máquinas |
+| Subir una foto a una orden en curso | `status: "Pendiente"`: la orden volvía a pendiente |
+| Cambiar el estado de una máquina | `client_id: ""`, `brand: ""`, `gas_type`: se desvinculaba del cliente |
+| Editar un usuario | `email: ""`: podía perder su correo de recuperación |
+| Marcar una tarea como hecha | `important: false` y los avisos de recordatorio: perdía la marca de importante |
+
+En producción hay un caso con esa firma: la orden #2 de Hoteles Caribe volvió de «En Progreso» a «Pendiente» el
+05/10/2026 (tabla `seguimientos`). Las demás órdenes son casi todas de demostración.
+
+Corrección: `parsePartialUpdate` (`src/utils/partialUpdate.ts`) valida con el esquema y devuelve solo las claves que llegaron.
+La usan `updateValidated` y `Tasks`. Los valores por defecto quedan solo para crear (`addValidated`). Pruebas:
+`src/utils/partialUpdate.test.ts` (fallan 7 de 8 con el comportamiento anterior) y el cierre de orden de las E2E (falla
+sin la corrección). Llega a producción con el siguiente despliegue del frontend.
+
+## 10.16 Recarga sin conexión y caché entre usuarios (12/12/2026)
+
+### Recargar sin conexión mostraba la pantalla de entrada (corregido)
+
+Con la sesión abierta, si el técnico recargaba la app sin cobertura, veía el formulario de entrada de 5 a 8 segundos y
+luego entraba solo. Parecía que se le había cerrado la sesión. Medido con la prueba E2E: formulario visible a 1, 2, 3 y 5
+segundos de la recarga; Inicio a los 8.
+
+| Causa | Detalle |
+|---|---|
+| `loading` no volvía a `true` | `useUserProfile` (`src/context/AuthContext.tsx`) arranca sin sesión y pone `loading = false`. Cuando aparece la sesión empieza a pedir el perfil, pero no marcaba la carga. Sin perfil y sin carga, `App` pinta el login |
+| Reintentos de `postgrest-js` | La petición del perfil sin red se reintenta 3 veces (1 s, 2 s y 4 s) antes de fallar y caer a la copia local del perfil |
+
+Corrección en `useUserProfile`:
+
+- Mientras no termina la primera carga del perfil de esa sesión, devuelve `loading = true` (calculado en el render, porque el primer render con sesión ocurre antes de que corra el efecto). Un `refreshProfile` posterior no vuelve a mostrar "cargando", para no desmontar la app.
+- Si `navigator.onLine` es `false`, usa la copia local del perfil de inmediato, sin esperar a que la petición falle.
+- Si el perfil salió de la copia local, al volver la conexión (evento `online`) se pide el real, por si cambió el rol o la empresa.
+
+Prueba: `e2e/tests/offline-session.e2e.ts` (recarga sin conexión: Inicio en menos de 3 segundos sin que el formulario
+llegue a pintarse, y al volver la red se pide el perfil). Falla sin la corrección.
+
+Efecto sobre las pruebas: el formulario de entrada ahora se oculta en cuanto empieza a cargar el perfil, así que el
+helper `login()` de `e2e/support/test.ts` espera a que aparezca el menú («Salir») y no solo a que desaparezca el
+formulario. Sin eso, navegar justo después de entrar podía perderse.
+
+### Calendario de Inicio: error al salir rápido (corregido)
+
+`GlobalCalendar` centra el día actual con un `setTimeout` de 200 ms. Si el usuario salía de Inicio antes, el
+temporizador leía `scrollWidth` de un nodo que ya no existía y lanzaba una excepción. Ahora el temporizador se cancela
+al desmontar y comprueba el nodo. Lo detectaron las pruebas E2E de forma intermitente.
+
+### La caché sin conexión de un usuario la ve el siguiente (corregido en el PR #24)
+
+Comprobado con una prueba E2E determinista (12/12/2026): en el mismo navegador, el admin de la empresa A abre Máquinas y
+sale; entra el admin de la empresa B, se queda sin conexión y abre Máquinas: **ve las máquinas de A**. Cerrar sesión no
+borra la caché de IndexedDB (`NavTicketOffline`), que es una sola para todo el navegador. Hasta ahora solo se evitaba por
+casualidad, cuando el Inicio de B alcanzaba a pedir las máquinas con conexión y su respuesta reemplazaba la caché.
+
+Afecta a dispositivos compartidos (una tableta del taller usada por varios técnicos) y a la vista previa del
+super_admin.
+
+Corrección (PR #24, `fix/cache-por-empresa`): cada registro de la caché y de la cola guarda `owner` =
+`usuario:empresa`, que `DataContext` fija con `offlineCache.setOwner` antes de que las consultas lean. Solo se lee y se
+envía lo del dueño actual; al cambiar de dueño se borra la caché ajena. Las escrituras pendientes de otro dueño se
+conservan hasta que ese usuario vuelva a entrar con su sesión. Los datos sin marca, guardados antes del cambio, pasan al
+primer usuario que entra en ese navegador, para que un técnico sin conexión no pierda sus datos al actualizar la app.
+
+Pruebas: `src/hooks/useOfflineCache.owner.test.ts` y la E2E `e2e/tests/offline-cache.e2e.ts`. Esta falla siempre sin la
+corrección (bloquea la consulta de máquinas de B para que la caché de A no se reemplace por casualidad).
+
+## 10.17 Trabajo sin conexión: la pantalla no reflejaba las escrituras (12/12/2026)
+
+### El técnico no podía iniciar ni cerrar una orden sin cobertura (corregido)
+
+Una prueba E2E nueva (`e2e/tests/order-offline.e2e.ts`) abre una orden con conexión, corta la red y la ejecuta
+completa. Sin red, al pulsar «Iniciar» la escritura entraba en la cola (`pendingWrites` de IndexedDB) y se guardaba en
+la caché, pero **la pantalla seguía mostrando la orden pendiente**: no había forma de documentarla ni cerrarla hasta
+recuperar la conexión. El fallo venía de agosto de 2026 (paso a Supabase).
+
+| Causa | Detalle |
+|---|---|
+| La consulta no releía la caché | `useSupabaseQuery` lee la caché solo cuando cambia la conectividad. Una escritura local no le avisaba |
+| Lo creado sin conexión no entraba en la caché | `addItem` sin red encolaba el registro pero no lo guardaba en la caché, así que tampoco se veía |
+
+Corrección:
+
+- `useOfflineCache.ts` exporta `onLocalCacheChange` y `notifyLocalCacheChange`, un aviso de "cambió esta colección".
+- `useSupabaseActions` avisa tras cada escritura sin conexión (`addItem`, `updateItem`, `deleteItem`), y `addItem` ahora guarda el registro nuevo en la caché.
+- `useSupabaseQuery`, **solo sin conexión**, vuelve a leer la caché de su colección al recibir el aviso. Con conexión manda el servidor (y Realtime), no la caché.
+
+Comportamiento comprobado al volver la red:
+
+1. La cola sube las escrituras en orden y la orden queda «Cerrado» con sus datos de cierre y su máquina.
+2. Las fotos y las firmas tomadas sin red llegan primero en base64. `useBackgroundSync` las sube a `order-photos` unos 5 segundos después y deja solo las URL.
+
+Pruebas: 4 casos nuevos en `useSupabaseQuery.test.tsx` y `useSupabaseActions.test.tsx`, y la E2E del cierre sin
+conexión. La E2E falla sin la corrección.
+
+### Entrar desde un enlace llevaba siempre a Inicio (corregido)
+
+Al entrar, `Login` navegaba a `/dashboard`, que no es una ruta. El comodín `*` la redirigía a Inicio un momento
+después. Consecuencias:
+
+- Quien abría el enlace de una orden con la sesión vencida (por ejemplo, desde una notificación) terminaba en Inicio y no en la orden.
+- En las pruebas E2E, una navegación justo después de entrar podía perderse por esa redirección tardía (fallo intermitente de la prueba de repuestos).
+
+Ahora `Login` no navega: la app queda en la dirección abierta. La ruta `/` ya manda al super_admin a `/admin`. Prueba
+nueva en `e2e/tests/auth.e2e.ts`, que falla sin la corrección.
+
 ## 11. Diferencias conocidas entre el repositorio y la base de producción (18/11/2026)
 
 `supabase_migrations.schema_migrations` no es una fuente fiable del esquema real: varias migraciones

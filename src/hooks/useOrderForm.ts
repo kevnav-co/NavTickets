@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import { ServiceOrder, OrderStatus, User } from '../types';
-import { useData } from '../context/DataContext';
+import { useData, useEnsureEquipment } from '../context/DataContext';
 import { useAuth } from '../context/AuthContext';
 import { useValidatedActions } from './useValidatedActions';
 import { ServiceOrderSchema } from '../schemas/order.schema';
@@ -10,11 +10,12 @@ import PERMISSIONS, { ROLES, hasPermission } from '../permissions';
 import { useSupabaseStorage } from './useSupabaseStorage';
 import { blobToBase64 } from '../utils/blobConverter';
 import { useConnectivityStatus } from './useConnectivityStatus';
-import { storageObjectFromPublicUrl } from '../utils/storagePath';
+import { safeFileName, storageObjectFromPublicUrl } from '../utils/storagePath';
+import { localDateISO } from '../utils/date';
 import { notify } from '../utils/notify';
+import { confirmDialog } from '../utils/dialog';
 
 const TIME_REGEX = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
-const today = new Date().toISOString().split('T')[0];
 
 const initialFormData = {
   orderType: 'Preventivo' as 'Correctivo' | 'Preventivo',
@@ -23,15 +24,23 @@ const initialFormData = {
   serviceName: 'MTTO PREVENTIVO GENERAL',
   description: '',
   technicianId: '',
-  date: today,
+  date: '', // se fija al montar con la fecha local (ver newFormData)
   time: '08:00',
   duration: '01:00',
   priority: 'Media' as 'Baja' | 'Media' | 'Alta' | 'Urgente',
   warrantyPeriod: 90,
 };
 
+/** Datos del formulario de nueva orden / edición de orden. */
+export type OrderFormData = typeof initialFormData;
+export type OrderPriority = OrderFormData['priority'];
+
+/** Formulario vacío con la fecha de hoy en hora local, calculada al abrirlo. */
+const newFormData = (): OrderFormData => ({ ...initialFormData, date: localDateISO() });
+
 export const useOrderForm = () => {
   const { clients, equipment, users, orders } = useData();
+  useEnsureEquipment();
   const { addValidated, updateValidated } = useValidatedActions();
   const { currentUser } = useAuth();
   const navigate = useNavigate();
@@ -46,7 +55,7 @@ export const useOrderForm = () => {
   // Fotos quitadas del formulario: se borran de Storage solo después de guardar la orden.
   const removedEvidenceRef = useRef<string[]>([]);
 
-  const [formData, setFormData] = useState(initialFormData);
+  const [formData, setFormData] = useState(newFormData);
   const [isServiceNameManuallySet, setIsServiceNameManuallySet] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState('');
   const [notification, setNotification] = useState<{ show: boolean; title: string; message: string; type: 'error' | 'success' }>({ show: false, title: '', message: '', type: 'error' });
@@ -106,14 +115,14 @@ export const useOrderForm = () => {
     const stateFromNavigation = location.state as any;
 
     if (stateFromNavigation && !isEditMode) {
-      const mergedState = { ...initialFormData, ...stateFromNavigation };
+      const mergedState = { ...newFormData(), ...stateFromNavigation };
       const dateCandidate = stateFromNavigation.date || stateFromNavigation.start;
 
       if (dateCandidate) {
         try {
           const d = new Date(dateCandidate);
           if (!isNaN(d.getTime())) {
-            mergedState.date = d.toISOString().split('T')[0];
+            mergedState.date = localDateISO(d);
             const hours = d.getHours().toString().padStart(2, '0');
             const minutes = d.getMinutes().toString().padStart(2, '0');
             mergedState.time = `${hours}:${minutes}`;
@@ -150,7 +159,7 @@ export const useOrderForm = () => {
     if (TIME_REGEX.test(formData.time) && TIME_REGEX.test(formData.duration)) {
       const [sh, sm] = formData.time.split(':').map(Number);
       const [dh, dm] = formData.duration.split(':').map(Number);
-      let totalM = (sh * 60 + sm) + (dh * 60 + dm);
+      const totalM = (sh * 60 + sm) + (dh * 60 + dm);
       return `${(Math.floor(totalM / 60) % 24).toString().padStart(2, '0')}:${(totalM % 60).toString().padStart(2, '0')}`;
     }
     return '--:--';
@@ -206,7 +215,7 @@ export const useOrderForm = () => {
     const orderIdForPath = id || newOrderIdRef.current;
 
     const uploadPromises = compressedBlobs.map(async (blob, index) => {
-      const fileName = `${Date.now()}_${files[index].name}`;
+      const fileName = `${Date.now()}_${safeFileName(files[index].name)}`;
       const storagePath = `orders/${orderIdForPath}/initialPhotos/${fileName}`;
       try {
         if (connectivityStatus.isOnline) {
@@ -224,7 +233,12 @@ export const useOrderForm = () => {
 
     try {
       const urls = await Promise.all(uploadPromises);
-      setInitialEvidence(prev => prev.map((item, idx) => compressedBlobs.includes(item as Blob) ? urls[idx] : item));
+      // Cada Blob se cambia por la URL de su propia subida (no por la posición en la
+      // lista, que incluye las fotos que ya estaban).
+      setInitialEvidence(prev => prev.map(item => {
+        const uploaded = compressedBlobs.indexOf(item as Blob);
+        return uploaded === -1 ? item : urls[uploaded];
+      }));
     } catch (error) {
       console.error('Error al subir imágenes:', error);
       setNotification({ show: true, title: 'Error de Subida', message: 'No se pudo subir las imágenes. Se quitarán de la lista.', type: 'error' });
@@ -236,7 +250,7 @@ export const useOrderForm = () => {
 
   const removeEvidence = useCallback(async (evidenceToRemove: string | Blob) => {
     if (loadingMessage) return;
-    if (!window.confirm('¿Seguro que quieres eliminar esta imagen?')) return;
+    if (!(await confirmDialog({ message: '¿Seguro que quieres eliminar esta imagen?', danger: true }))) return;
     setInitialEvidence(prev => prev.filter(item => item !== evidenceToRemove));
     if (typeof evidenceToRemove === 'string' && storageObjectFromPublicUrl(evidenceToRemove)) {
       removedEvidenceRef.current.push(evidenceToRemove);

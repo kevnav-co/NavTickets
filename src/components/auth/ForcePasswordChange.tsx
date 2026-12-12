@@ -9,7 +9,7 @@
 import React, { useState } from 'react';
 import { Lock, ShieldCheck, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { authAccessToken } from '../../services/supabase';
+import { callEdgeFunction } from '../../services/edgeFunctions';
 
 export const ForcePasswordChange: React.FC = () => {
   const { refreshProfile, currentUser } = useAuth();
@@ -28,19 +28,7 @@ export const ForcePasswordChange: React.FC = () => {
 
     setIsSaving(true);
     try {
-      const token = await authAccessToken();
-      if (!token) throw new Error('Sin sesión activa.');
-
-      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/update-user-password`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify({ newPassword: pass }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || `HTTP ${res.status}`);
-      }
+      await callEdgeFunction('update-user-password', { newPassword: pass });
 
       setDone(true);
       refreshProfile(); // must_reset_password=false → App renderiza lo normal

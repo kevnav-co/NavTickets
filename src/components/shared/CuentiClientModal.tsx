@@ -5,6 +5,7 @@ import { useData } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import { authAccessToken } from '../../services/supabase';
 import { notify } from '../../utils/notify';
+import { confirmDialog } from '../../utils/dialog';
 
 interface CuentiClientModalProps {
   isOpen: boolean;
@@ -185,7 +186,7 @@ export const CuentiClientModal: React.FC<CuentiClientModalProps> = ({ isOpen, on
 
   const handleBulkSync = async () => {
     if (filteredClients.length === 0 || isSyncingBulk) return;
-    if (!window.confirm(`¿Deseas sincronizar los ${filteredClients.length} clientes filtrados a la base de datos del sistema?`)) return;
+    if (!(await confirmDialog({ title: 'Sincronizar clientes', message: `¿Deseas sincronizar los ${filteredClients.length} clientes filtrados a la base de datos del sistema?`, confirmLabel: 'Sincronizar' }))) return;
 
     setIsSyncingBulk(true);
     const counts = { created: 0, updated: 0, unchanged: 0, failed: 0 };

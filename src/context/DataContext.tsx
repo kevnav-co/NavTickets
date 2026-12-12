@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useMemo, useCallback, useState } from 'react';
-import { Client, ServiceOrder, Equipment, User, AppNotification, OrderStatus, InventoryItem } from '../types';
+import React, { createContext, useContext, useMemo, useCallback, useState, useEffect } from 'react';
+import { Client, ServiceOrder, Equipment, User, AppNotification, InventoryItem } from '../types';
 import { useSupabaseQuery } from '../hooks/useSupabaseQuery';
 import { useSupabaseActions } from '../hooks/useSupabaseActions';
 import { useSupabaseStorage } from '../hooks/useSupabaseStorage';
@@ -31,7 +31,6 @@ interface DataContextType {
   deleteItem: (collectionName: string, item: any) => Promise<void>;
   uploadFile: (file: File, path: string) => Promise<string>;
   forceRefresh: () => void;
-  completeOrderAndUpdateEquipment: (order: ServiceOrder, closingData: Partial<ServiceOrder>) => Promise<void>;
   loadEquipment: () => Promise<void>;
   loadInventory: () => Promise<void>;
   loadNotifications: () => Promise<void>;
@@ -180,19 +179,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     throw new Error(result.error || 'Error al subir archivo');
   }, [uploadFileRaw]);
 
-  // ─── Complete order + update equipment maintenance ─────────────────────
-  const completeOrderAndUpdateEquipment = useCallback(async (order: ServiceOrder, closingData: Partial<ServiceOrder>) => {
-    if (!order?.id) throw new Error('Invalid order data');
-    const endTime = new Date().toISOString();
-    const finalOrderData = { ...closingData, status: OrderStatus.CLOSED, endTime };
-    await updateItemRaw('orders', order.id, finalOrderData);
-    if (order.equipmentIds?.length) {
-      await Promise.all(order.equipmentIds.map(equipmentId =>
-        updateItemRaw('equipment', equipmentId, { lastMaintenanceDate: endTime.split('T')[0] })
-      ));
-    }
-  }, [updateItemRaw]);
-
   // ─── Force refresh ────────────────────────────────────────────────────
   const [refreshKey, setRefreshKey] = useState(0);
   const forceRefresh = useCallback(() => setRefreshKey(k => k + 1), []);
@@ -220,7 +206,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     deleteItem,
     uploadFile,
     forceRefresh,
-    completeOrderAndUpdateEquipment,
     loadEquipment,
     loadInventory,
     loadNotifications,
@@ -231,7 +216,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     loading, error, isUploading, isSyncing,
     isEquipmentLoaded, isInventoryLoaded, isNotificationsLoaded,
     getClientById, getOrderById, getEquipmentById, getInventoryItemById,
-    addItem, updateItem, deleteItem, uploadFile, forceRefresh, completeOrderAndUpdateEquipment,
+    addItem, updateItem, deleteItem, uploadFile, forceRefresh,
     loadEquipment, loadInventory, loadNotifications,
     pendingCount, refreshKey,
   ]);
@@ -243,4 +228,17 @@ export const useData = (): DataContextType => {
   const context = useContext(DataContext);
   if (!context) throw new Error('useData must be used within a DataProvider');
   return context;
+};
+
+// Máquinas e inventario se cargan bajo demanda (no hacen falta para el primer render).
+// Toda pantalla que los use debe pedirlos: si no, al entrar por un enlace directo o
+// sin haber pasado antes por «Máquinas»/«Inventario», la lista llega vacía.
+export const useEnsureEquipment = (): void => {
+  const { loadEquipment } = useData();
+  useEffect(() => { void loadEquipment(); }, [loadEquipment]);
+};
+
+export const useEnsureInventory = (): void => {
+  const { loadInventory } = useData();
+  useEffect(() => { void loadInventory(); }, [loadInventory]);
 };

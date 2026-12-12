@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase, isSupabaseConfigured } from '../services/supabase';
-import { offlineCache } from './useOfflineCache';
+import { offlineCache, onLocalCacheChange } from './useOfflineCache';
 import { useConnectivityStatus } from './useConnectivityStatus';
 import { snakeToCamel } from '../utils/caseConverter';
 
@@ -272,6 +272,24 @@ export function useSupabaseQuery<T extends { id: string }>(
       channelRef.current = null;
     };
   }, [enabled, table, realtime, forceOffline, isOnline, transform]);
+
+  // ─── Escrituras sin conexión ────────────────────────────────────────────────
+  // Sin conexión los datos salen de la caché; cuando una escritura local cambia
+  // esta colección se vuelve a leer, para que la pantalla muestre el cambio. Con
+  // conexión no: ahí manda el servidor (y Realtime), no la caché.
+  useEffect(() => {
+    if (!enabled || !(forceOffline || !isOnline)) return;
+    return onLocalCacheChange((changed) => {
+      if (changed !== collection) return;
+      offlineCache.getAll<T>(collection)
+        .then((cached) => {
+          if (!mountedRef.current) return;
+          setData(cached);
+          setIsFromCache(true);
+        })
+        .catch((err) => console.warn('[SupabaseQuery] Error releyendo la caché:', err));
+    });
+  }, [enabled, collection, forceOffline, isOnline]);
 
   // ─── Efecto principal ──────────────────────────────────────────────────────
 

@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ServiceOrder, OrderStatus, Client, User, Seguimiento, OrderInventoryLine } from '../../types';
-import { useData } from '../../context/DataContext';
+import { useData, useEnsureEquipment } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
 import { useValidatedActions } from '../../hooks/useValidatedActions';
 import { ServiceOrderSchema } from '../../schemas/order.schema';
@@ -18,6 +18,7 @@ import ImageModal from '../ui/ImageModal';
 import { useCollection } from '../../hooks/useCollection';
 import PERMISSIONS, { hasPermission } from '../../permissions';
 import { deleteOrderEvidenceFiles } from '../../services/data';
+import { confirmDialog } from '../../utils/dialog';
 
 const OrderWorkflow: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -25,6 +26,7 @@ const OrderWorkflow: React.FC = () => {
   const location = useLocation();
 
   const { clients, equipment, users, loading: dataLoading, error: dataError, deleteItem, addItem, inventoryItems, loadInventory } = useData();
+  useEnsureEquipment();
   const { updateValidated } = useValidatedActions();
   const { currentUser } = useAuth();
   const { completeOrderAndUpdateEquipment } = useOrderActions();
@@ -101,7 +103,7 @@ const OrderWorkflow: React.FC = () => {
   }, [order, completeOrderAndUpdateEquipment, navigate]);
 
   const handleDeleteOrderAndImages = useCallback(async () => {
-    if (!order || !window.confirm('¿Estás seguro de que quieres eliminar esta orden? Esta acción es irreversible y borrará todos los datos y fotos asociadas.')) return;
+    if (!order || !(await confirmDialog({ title: 'Eliminar orden', message: 'Esta acción es irreversible: borrará la orden con todos sus datos y fotos.', danger: true }))) return;
     setIsDeleting(true);
     try {
       await deleteItem('orders', order.id);
@@ -190,7 +192,12 @@ const OrderWorkflow: React.FC = () => {
 
   const handleRemoveInventoryLine = useCallback(async (line: OrderInventoryLine) => {
     if (!order || !line.id) return;
-    await deleteItem('order_inventory_lines', line);
+    try {
+      await deleteItem('order_inventory_lines', line);
+    } catch (err) {
+      console.error('Error quitando repuesto:', err);
+      setNotification({ show: true, title: 'Error', message: 'No se pudo quitar el repuesto. Revisa la conexión e inténtalo de nuevo.' });
+    }
   }, [order, deleteItem]);
 
   const handleGeneratePDF = useCallback(async (action: 'download' | 'share' | 'view') => {

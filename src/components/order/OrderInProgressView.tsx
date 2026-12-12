@@ -12,7 +12,7 @@ import LiveTimer from '../shared/LiveTimer';
 import SignatureField from '../ui/SignatureField';
 import OrderWarrantyView from './OrderWarrantyView';
 import DeleteConfirmationModal from '../shared/DeleteConfirmationModal';
-import { useOfflineStatus } from '../../hooks/useOfflineStatus';
+import { useConnectivityStatus } from '../../hooks/useConnectivityStatus';
 import StorageImage from '../ui/StorageImage';
 import { notify } from '../../utils/notify';
 
@@ -86,7 +86,7 @@ const OrderInProgressView: React.FC<OrderInProgressViewProps> = (
   }
 ) => {
   const navigate = useNavigate();
-  const { isOnline } = useOfflineStatus();
+  const { isOnline } = useConnectivityStatus();
   const beforePhotoFileInputRef = useRef<HTMLInputElement>(null);
   const beforePhotoCameraInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);

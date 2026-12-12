@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, AlertCircle, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { authAccessToken } from '../../services/supabase';
+import { callEdgeFunction } from '../../services/edgeFunctions';
 
 interface ChangePasswordModalProps {
   isOpen: boolean;
@@ -50,25 +50,10 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ isOpen
     try {
       // Edge Function de Supabase Auth real. El destino se deriva del
       // access_token de sesión (nunca de un userId enviado por el cliente).
-      const token = await authAccessToken();
-      if (!token) throw new Error('Sin sesión activa.');
-
-      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/update-user-password`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          newPassword: newPass,
-          currentPassword: oldPass // For verification
-        }),
+      await callEdgeFunction('update-user-password', {
+        newPassword: newPass,
+        currentPassword: oldPass, // el servidor verifica la clave actual
       });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || `HTTP ${response.status}`);
-      }
 
       setSuccess(true);
       refreshProfile(); // re-fetch perfil: limpia must_reset_password si estaba

@@ -3,7 +3,6 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { User } from '../../types';
 import { useAuth } from '../../context/AuthContext';
-import { authAccessToken } from '../../services/supabase';
 import { useValidatedActions } from '../../hooks/useValidatedActions';
 import * as adminService from '../../services/adminService';
 import { UserSchema } from '../../schemas/user.schema';
@@ -15,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
 import { notify } from '../../utils/notify';
+import { callEdgeFunction } from '../../services/edgeFunctions';
 
 interface Props {
   users: User[];
@@ -165,22 +165,7 @@ const UserForm: React.FC<Props> = ({ users }) => {
                 try {
                     // Edge Function de Supabase Auth: reset de admin. Manda el
                     // access_token de sesión (identifica quién pide el reset).
-                    const token = await authAccessToken();
-                    if (!token) throw new Error('Sin sesión activa.');
-
-                    const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/update-user-password`, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${token}`,
-                        },
-                        body: JSON.stringify({ userId: id, newPassword: formData.password }),
-                    });
-
-                    if (!response.ok) {
-                        const errorData = await response.json();
-                        throw new Error(errorData.error || `HTTP ${response.status}`);
-                    }
+                    await callEdgeFunction('update-user-password', { userId: id, newPassword: formData.password });
                 } catch (error: any) {
                     console.error("Error updating password:", error);
                     notify.error(`Error al actualizar la contraseña: ${error.message}`);

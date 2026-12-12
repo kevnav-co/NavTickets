@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Download, BarChart3, ShieldCheck, Wrench, Loader2, ClipboardList } from 'lucide-react';
-import { useData } from '../../context/DataContext';
+import { useData, useEnsureEquipment } from '../../context/DataContext';
 import { useCompany } from '../../context/CompanyContext';
 import { OrderStatus } from '../../types';
 import { getWarrantyInfo } from '../../utils/warranty';
@@ -36,6 +36,7 @@ const fmtDate = (ymd?: string) => (ymd ? new Date(ymd + 'T12:00:00').toLocaleDat
 
 const Reports: React.FC = () => {
   const { orders, users, equipment, clients } = useData();
+  useEnsureEquipment();
   const { company } = useCompany();
   const [view, setView] = useState<ReportView>('orders');
   const [busy, setBusy] = useState<'csv' | 'pdf' | null>(null);

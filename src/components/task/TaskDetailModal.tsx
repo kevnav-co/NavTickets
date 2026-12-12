@@ -9,6 +9,7 @@ import {
 import { Task, User } from '../../types';
 import TextareaAutosize from 'react-textarea-autosize';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
+import { confirmDialog } from '../../utils/dialog';
 
 const getReminderDate = (type: 'later' | 'tomorrow' | 'next-week') => {
     const now = new Date();
@@ -52,22 +53,31 @@ const getDueDate = (type: 'today' | 'tomorrow' | 'next-week') => {
 
 const getDayName = (date: Date) => date.toLocaleDateString('es-ES', { weekday: 'short' });
 
-export const TaskDetailModal = ({ 
-  task, 
-  onClose, 
-  onUpdate, 
-  onDelete,
-  users,
-  currentUser
-}: { 
-  task: Task | null, 
-  onClose: () => void, 
+type TaskDetailModalProps = {
+  task: Task | null,
+  onClose: () => void,
   onUpdate: (id: string, data: Partial<Task>) => void,
   onDelete: (id: string) => void,
   users: User[],
   currentUser: User | null
-}) => {
+};
+
+// El contenido usa hooks: se monta solo con todos los datos, para que el número de
+// hooks no cambie entre renders (antes el return null iba antes de los hooks).
+export const TaskDetailModal = (props: TaskDetailModalProps) => {
+  const { task, users, currentUser } = props;
   if (!task || !users || !currentUser) return null;
+  return <TaskDetailModalContent {...props} task={task} users={users} currentUser={currentUser} />;
+};
+
+const TaskDetailModalContent = ({
+  task,
+  onClose,
+  onUpdate,
+  onDelete,
+  users,
+  currentUser
+}: TaskDetailModalProps & { task: Task, users: User[], currentUser: User }) => {
 
   const localStorageKey = `task-detail-${task.id}`;
   const [localTask, setLocalTask] = useLocalStorage<Partial<Task>>(localStorageKey, task);
@@ -196,9 +206,9 @@ export const TaskDetailModal = ({
     return d.toLocaleDateString('es-ES', { weekday: 'short' });
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
       if (!canEditMainFields) return;
-      if (window.confirm("¿Seguro que quieres eliminar esta tarea?")) {
+      if (await confirmDialog({ message: '¿Seguro que quieres eliminar esta tarea?', danger: true })) {
           onDelete(task.id);
           window.localStorage.removeItem(localStorageKey);
           onClose();
