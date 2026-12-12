@@ -52,6 +52,35 @@ function getDb(): Promise<NavTicketDB> {
   return dbPromise;
 }
 
+// ─── Aviso de cambios locales ────────────────────────────────────────────────
+//
+// Una escritura sin conexión cambia la caché, pero las consultas solo la leían al
+// perder la conexión, así que la pantalla seguía mostrando el dato viejo (el
+// técnico pulsaba «Iniciar» y la orden no cambiaba). Las escrituras locales avisan
+// aquí qué colección cambió y `useSupabaseQuery` la vuelve a leer.
+
+type LocalCacheListener = (collection: string) => void;
+const localCacheListeners = new Set<LocalCacheListener>();
+
+/** Suscribe a los cambios locales de la caché; devuelve la función para darse de baja. */
+export function onLocalCacheChange(listener: LocalCacheListener): () => void {
+  localCacheListeners.add(listener);
+  return () => {
+    localCacheListeners.delete(listener);
+  };
+}
+
+/** Avisa que una escritura local (sin conexión) cambió la colección indicada. */
+export function notifyLocalCacheChange(collection: string): void {
+  for (const listener of localCacheListeners) {
+    try {
+      listener(collection);
+    } catch (err) {
+      console.warn('[OfflineCache] Error en un aviso de cambio:', err);
+    }
+  }
+}
+
 // ─── Configuración de eviction ────────────────────────────────────────────────
 
 const CACHE_CONFIG = {

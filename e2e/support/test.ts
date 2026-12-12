@@ -58,8 +58,7 @@ export async function login(page: Page, username: string): Promise<void> {
   await page.getByRole('button', { name: /ingresar|iniciar sesión|entrar/i }).click();
   await expect(page.getByPlaceholder('Ej: usuario')).toBeHidden();
   // El formulario se oculta en cuanto empieza a cargar el perfil; la app está
-  // lista cuando aparece el menú. Navegar antes podía perderse: Login manda a
-  // /dashboard (que redirige a Inicio) al terminar la entrada.
+  // lista cuando aparece el menú.
   await expect(page.getByRole('button', { name: /salir/i })).toBeVisible();
 }
 

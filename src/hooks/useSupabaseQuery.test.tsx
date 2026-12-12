@@ -24,13 +24,20 @@ vi.mock('../services/supabase', () => ({
   },
 }));
 
+let cached: { id: string; status?: string }[] = [{ id: 'cached' }];
+const cacheListeners = new Set<(collection: string) => void>();
 vi.mock('./useOfflineCache', () => ({
   offlineCache: {
-    getAll: async () => { calls.getAll++; return [{ id: 'cached' }]; },
+    getAll: async () => { calls.getAll++; return cached; },
     getPendingCountByCollection: async () => ({}),
     setAll: async () => {},
   },
+  onLocalCacheChange: (listener: (collection: string) => void) => {
+    cacheListeners.add(listener);
+    return () => cacheListeners.delete(listener);
+  },
 }));
+const emitCacheChange = (collection: string) => cacheListeners.forEach((l) => l(collection));
 
 import { useSupabaseQuery } from './useSupabaseQuery';
 
@@ -51,6 +58,13 @@ function CountProbe() {
   return null;
 }
 
+let lastOrders: { id: string; status?: string }[] = [];
+function OrdersProbe() {
+  const { data } = useSupabaseQuery<{ id: string; status?: string }>('orders', { realtime: false });
+  lastOrders = data;
+  return null;
+}
+
 const settle = () => new Promise(r => setTimeout(r, 200));
 
 describe('useSupabaseQuery', () => {
@@ -59,6 +73,7 @@ describe('useSupabaseQuery', () => {
     calls.from = 0;
     calls.getAll = 0;
     dataset = [{ id: '1' }];
+    cached = [{ id: 'cached' }];
     root = createRoot(document.createElement('div'));
   });
   afterEach(() => {
@@ -80,6 +95,34 @@ describe('useSupabaseQuery', () => {
     await settle();
     expect(calls.from).toBe(0);
     expect(calls.getAll).toBe(1);
+  });
+
+  it('offline: vuelve a leer la caché cuando una escritura local cambia su colección', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    cached = [{ id: 'o1', status: 'Pendiente' }];
+    root.render(<OrdersProbe />);
+    await settle();
+    expect(lastOrders).toEqual([{ id: 'o1', status: 'Pendiente' }]);
+
+    cached = [{ id: 'o1', status: 'En Progreso' }];
+    emitCacheChange('clients'); // otra colección: no relee
+    await settle();
+    expect(calls.getAll).toBe(1);
+
+    emitCacheChange('orders');
+    await settle();
+    expect(calls.getAll).toBe(2);
+    expect(lastOrders).toEqual([{ id: 'o1', status: 'En Progreso' }]);
+  });
+
+  it('online: una escritura local no reemplaza los datos del servidor con la caché', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    root.render(<OrdersProbe />);
+    await settle();
+    emitCacheChange('orders');
+    await settle();
+    expect(calls.getAll).toBe(0);
+    expect(lastOrders.map((o) => String(o.id))).toEqual(['1']);
   });
 
   it('online: pagina más allá del límite de 1000 filas de PostgREST', async () => {

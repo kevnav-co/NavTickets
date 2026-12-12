@@ -47,9 +47,11 @@ const Login: React.FC = () => {
     
     try {
       const success = await login(cleanUser, cleanPass);
-      if (success) {
-        navigate('/dashboard');
-      } else {
+      // Al entrar no se navega: la app queda en la dirección que se abrió (Inicio,
+      // o el enlace de una notificación si la sesión había vencido). Antes iba a
+      // /dashboard, que no es una ruta: el comodín la redirigía a Inicio un momento
+      // después y perdía el enlace.
+      if (!success) {
         setError('Usuario o contraseña incorrectos.');
         setIsLoading(false);
       }

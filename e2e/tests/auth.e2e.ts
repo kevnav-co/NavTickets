@@ -1,5 +1,5 @@
 import { test, expect, login, screenTitle } from '../support/test';
-import { COMPANY, USERS } from '../support/fixtures';
+import { password, COMPANY, ORDER_TO_CLOSE, USERS } from '../support/fixtures';
 
 test.describe('Entrada', () => {
   test('una clave equivocada muestra el error y no entra', async ({ page, allowErrors }) => {
@@ -18,6 +18,17 @@ test.describe('Entrada', () => {
     await login(page, USERS.admin.username);
     await expect(screenTitle(page)).toBeVisible();
     await expect(page.getByText(COMPANY.name).first()).toBeVisible();
+  });
+
+  test('quien abre el enlace de una orden sin sesión llega a esa orden al entrar', async ({ page }) => {
+    // Caso real: la sesión venció y el técnico toca la notificación de una orden.
+    await page.goto(`/#/orders/${ORDER_TO_CLOSE.id}`);
+    await page.getByPlaceholder('Ej: usuario').fill(USERS.technician.username);
+    await page.getByPlaceholder('••••••••').fill(password());
+    await page.getByRole('button', { name: /iniciar sesión/i }).click();
+
+    await expect(page.getByText(ORDER_TO_CLOSE.description).first()).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`#/orders/${ORDER_TO_CLOSE.id}$`));
   });
 
   test('el técnico entra y no puede abrir la gestión del equipo', async ({ page }) => {

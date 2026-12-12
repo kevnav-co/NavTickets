@@ -42,6 +42,14 @@ export const ORDER_TO_CLOSE = {
   description: 'Revisión general del horno rotativo',
 };
 
+/** Segunda orden del técnico: la prueba sin conexión la cierra en campo y la sincroniza al volver la red. */
+export const ORDER_OFFLINE = {
+  id: 'e2e00000-0000-4000-8000-00000000d002',
+  number: 9002,
+  name: 'Correctivo horno sin cobertura E2E',
+  description: 'Falla de encendido en el sótano de la planta',
+};
+
 export function password(): string {
   const value = process.env.E2E_PASSWORD;
   if (!value) throw new Error('Falta E2E_PASSWORD: la genera global-setup.ts.');

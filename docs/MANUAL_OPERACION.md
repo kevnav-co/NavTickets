@@ -946,6 +946,45 @@ Afecta a dispositivos compartidos (una tableta del taller usada por varios técn
 super_admin. El PR #24 (`fix/cache-por-empresa`) separa la caché por usuario y empresa; con él la prueba pasa (6 de 6
 corridas) y sin él falla siempre. La prueba queda lista para sumarse a ese PR.
 
+## 10.17 Trabajo sin conexión: la pantalla no reflejaba las escrituras (12/12/2026)
+
+### El técnico no podía iniciar ni cerrar una orden sin cobertura (corregido)
+
+Una prueba E2E nueva (`e2e/tests/order-offline.e2e.ts`) abre una orden con conexión, corta la red y la ejecuta
+completa. Sin red, al pulsar «Iniciar» la escritura entraba en la cola (`pendingWrites` de IndexedDB) y se guardaba en
+la caché, pero **la pantalla seguía mostrando la orden pendiente**: no había forma de documentarla ni cerrarla hasta
+recuperar la conexión. El fallo venía de agosto de 2026 (paso a Supabase).
+
+| Causa | Detalle |
+|---|---|
+| La consulta no releía la caché | `useSupabaseQuery` lee la caché solo cuando cambia la conectividad. Una escritura local no le avisaba |
+| Lo creado sin conexión no entraba en la caché | `addItem` sin red encolaba el registro pero no lo guardaba en la caché, así que tampoco se veía |
+
+Corrección:
+
+- `useOfflineCache.ts` exporta `onLocalCacheChange` y `notifyLocalCacheChange`, un aviso de "cambió esta colección".
+- `useSupabaseActions` avisa tras cada escritura sin conexión (`addItem`, `updateItem`, `deleteItem`), y `addItem` ahora guarda el registro nuevo en la caché.
+- `useSupabaseQuery`, **solo sin conexión**, vuelve a leer la caché de su colección al recibir el aviso. Con conexión manda el servidor (y Realtime), no la caché.
+
+Comportamiento comprobado al volver la red:
+
+1. La cola sube las escrituras en orden y la orden queda «Cerrado» con sus datos de cierre y su máquina.
+2. Las fotos y las firmas tomadas sin red llegan primero en base64. `useBackgroundSync` las sube a `order-photos` unos 5 segundos después y deja solo las URL.
+
+Pruebas: 4 casos nuevos en `useSupabaseQuery.test.tsx` y `useSupabaseActions.test.tsx`, y la E2E del cierre sin
+conexión. La E2E falla sin la corrección.
+
+### Entrar desde un enlace llevaba siempre a Inicio (corregido)
+
+Al entrar, `Login` navegaba a `/dashboard`, que no es una ruta. El comodín `*` la redirigía a Inicio un momento
+después. Consecuencias:
+
+- Quien abría el enlace de una orden con la sesión vencida (por ejemplo, desde una notificación) terminaba en Inicio y no en la orden.
+- En las pruebas E2E, una navegación justo después de entrar podía perderse por esa redirección tardía (fallo intermitente de la prueba de repuestos).
+
+Ahora `Login` no navega: la app queda en la dirección abierta. La ruta `/` ya manda al super_admin a `/admin`. Prueba
+nueva en `e2e/tests/auth.e2e.ts`, que falla sin la corrección.
+
 ## 11. Diferencias conocidas entre el repositorio y la base de producción (18/11/2026)
 
 `supabase_migrations.schema_migrations` no es una fuente fiable del esquema real: varias migraciones
