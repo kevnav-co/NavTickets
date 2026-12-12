@@ -4,6 +4,7 @@ import { useCallback } from 'react';
 // inicio de sesión.
 import type { z } from 'zod';
 import { useData } from '../context/DataContext';
+import { parsePartialUpdate } from '../utils/partialUpdate';
 
 /**
  * Hook que envuelve useData (Supabase) con validación Zod.
@@ -44,8 +45,8 @@ export const useValidatedActions = () => {
   );
 
   /**
-   * Actualiza un documento validándolo parcialmente contra un schema Zod.
-   * Usa .partial() para permitir actualizaciones con solo algunos campos.
+   * Actualiza un documento validando solo los campos que llegan.
+   * No aplica los valores por defecto del schema (ver `parsePartialUpdate`).
    */
   const updateValidated = useCallback(
     async <T extends Record<string, any>>(
@@ -54,8 +55,7 @@ export const useValidatedActions = () => {
       data: Partial<T>,
       schema: z.ZodSchema<T>
     ): Promise<void> => {
-      const partialSchema = (schema as z.ZodObject<any>).partial() as z.ZodSchema<Partial<T>>;
-      const result = partialSchema.safeParse(data);
+      const result = parsePartialUpdate<T>(schema as unknown as z.ZodObject<z.ZodRawShape>, data);
       if (!result.success) {
         const issues = result.error.issues
           .map(i => `  - ${i.path.join('.')}: ${i.message}`)

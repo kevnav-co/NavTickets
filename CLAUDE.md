@@ -26,6 +26,7 @@ Skills de terceros (`.claude/skills/`, cada una con `LICENSE` y `NOTICE` con el 
 - `npm run preview` — Preview the production build locally
 - `npm run lint` — ESLint (`eslint.config.js`): los errores (reglas de hooks de React, entre otras) detienen el CI; `any`, variables sin usar, dependencias de efectos y `confirm()` quedan como aviso
 - `npm test` — Run all tests with Vitest (single test: `npx vitest run src/utils/warranty.test.ts`)
+- `npm run e2e:supabase` y `npm run test:e2e` — Pruebas de extremo a extremo (Playwright) contra un Supabase local en Docker con todas las migraciones; `npm run e2e:supabase:stop` lo apaga. Se niegan a correr contra una URL que no sea local (manual §10.15)
 - `npm run deploy` — Build + deploy to Vercel (production)
 - `npm run serve` — Run local Vite dev server (alias for `npm run dev`)
 - `vercel --prod` — Deploy the built app to Vercel (alternative to the `npm run deploy` script)
@@ -114,7 +115,7 @@ Technician location updates every 10 minutes (`GPS_UPDATE_INTERVAL` in `App.tsx`
 
 | Hook | File | Purpose |
 |------|------|---------|
-| `useValidatedActions` | `src/hooks/useValidatedActions.ts` | Zod-validated CRUD wrapper over `useSupabaseActions` (`addValidated`/`updateValidated`). Reminder: creates must include `companyId` |
+| `useValidatedActions` | `src/hooks/useValidatedActions.ts` | Zod-validated CRUD wrapper over `useSupabaseActions` (`addValidated`/`updateValidated`). Reminder: creates must include `companyId`. `updateValidated` envía solo los campos que recibe (`parsePartialUpdate`); nunca validar una actualización con `schema.partial()` a secas: en Zod 4 aplica los `.default()` y pisa campos (manual §10.15) |
 | `useSupabaseQuery` | `src/hooks/useSupabaseQuery.ts` | Reactive Supabase query with offline cache (IndexedDB via Dexie) + Realtime subscriptions |
 | `useSupabaseActions` | `src/hooks/useSupabaseActions.ts` | Generic CRUD (addItem, updateItem, deleteItem) via Supabase |
 | `useSupabaseStorage` | `src/hooks/useSupabaseStorage.ts` | File uploads with browser-image-compression |
@@ -212,6 +213,7 @@ Test files live next to their source files (`*.test.ts`). Uses Vitest with `vi.u
 - `src/utils/warranty.test.ts` — Warranty info computation
 - `src/utils/productUtils.test.ts` — Excel parsing helpers
 - `supabase/functions/_test/edge-functions.test.ts` — control de acceso de las Edge Functions: carga el `index.ts` real con `Deno` y Supabase simulados (`_test/harness.ts`). Una función nueva con `verify_jwt = false` debe usar `isAuthorizedWebhook`/`isAuthorizedCronCall` o entrar en la lista de públicas del test; una que llame el navegador, `withCors`
+- `e2e/` — Playwright (`*.e2e.ts`, no los recoge Vitest) contra Supabase local: entrada, pestañas, enlaces directos, aislamiento entre empresas, stock y cierre completo de una orden. Semilla propia (`e2e/support/seed.ts`); cada prueba falla ante errores de consola o 4xx/5xx de la API. Job «Extremo a extremo» del CI
 
 ### Known Technical Notes
 
@@ -229,7 +231,7 @@ Test files live next to their source files (`*.test.ts`). Uses Vitest with `vi.u
 - **Conectividad:** usar `isOnline` de `useConnectivityStatus`, nunca `text === 'Online'` (la PWA instalada reporta `Híbrido`).
 - **Storage:** parsear URLs públicas con `storageObjectFromPublicUrl` y nombres con `safeFileName` (`src/utils/storagePath.ts`). Toda subida va a `{company_id}/…` (`companyScopedPath`, aplicado en `useSupabaseStorage`) y solo admite JPEG/PNG/WebP/GIF; logos en `company-assets/companies/{company_id}/…` (PNG/JPEG/WebP). Migración 052: sin listado público y lectura/subida/borrado acotados a la empresa (`storage_object_in_my_company`; rutas antiguas sin empresa valen si la orden o el equipo es suyo). Test: `supabase/tests/storage_rls.sql`. Paso 2 (migración 053, 22/11/2026): `order-photos` y `equipment-photos` son **privados**; las fotos se muestran con `<StorageImage>` (`src/components/ui/StorageImage.tsx`), que firma la URL guardada con `resolveStorageUrl` (`src/services/storageUrls.ts`: `createSignedUrls` por bucket, caché 1 h, sin conexión cae a `/object/sign/` sin token que sirve el SW). Nunca usar `<img>` directo con fotos de esos buckets; el PDF usa `resolveStorageUrl`. `company-assets` sigue público. Manual §10.9. Los archivos se borran después de que el registro deja de referenciarlos (`deleteOrderEvidenceFiles` en `src/services/data.ts`).
 - **Filtros JSONB:** `contains` sobre columnas JSONB (p. ej. `tasks.participants`) necesita un literal JSON: `JSON.stringify([id])`.
-- **CI (`.github/workflows/ci.yml`):** `tsc --noEmit` (debe quedar en 0), `npm run lint` (0 errores), `npm audit --omit=dev --audit-level=high`, `npm test`, build y migraciones + todos los `supabase/tests/*_rls.sql` en Postgres 16.
+- **CI (`.github/workflows/ci.yml`):** `tsc --noEmit` (debe quedar en 0), `npm run lint` (0 errores), `npm audit --omit=dev --audit-level=high`, `npm test`, build, migraciones + todos los `supabase/tests/*_rls.sql` en Postgres 16, y las pruebas E2E de `e2e/` contra Supabase local (CLI `supabase@3.4.0`).
 - **Tareas (migración 038):** solo creador, asignado o participante (o admin/developer/super_admin) actualiza o borra una tarea; INSERT exige `created_by` propio. Test: `supabase/tests/tasks_rls.sql`.
 - **Notificaciones (migración 041):** el INSERT exige `user_id` propio además de la empresa (antes bastaba la empresa, así que cualquier usuario podía fabricarle a otro un aviso del sistema con la ruta que quisiera, y la campana navega a `notification.path`). Las notificaciones entre usuarios siguen saliendo de las Edge Functions (service role) y de los triggers de soporte 025–027 (SECURITY DEFINER), que omiten RLS. El super_admin conserva el alta para cualquier destinatario. Test: `supabase/tests/notifications_rls.sql`.
 - **Webhooks y push (corregido 17/11/2026):** secreto en Vault (044), `verify_jwt = false` en las funciones de webhook y `send-push`, tabla `push_subscriptions` restaurada y `useWebPush` creando y guardando la suscripción. Detalle y pendientes en `docs/MANUAL_OPERACION.md` §10.5.

@@ -80,3 +80,42 @@ jobs:
             echo "== $f"
             psql -v ON_ERROR_STOP=1 -f "$f"
           done
+
+  e2e:
+    name: Extremo a extremo (Playwright + Supabase local)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Tipos de las pruebas E2E
+        run: npx tsc --noEmit -p e2e
+
+      # Auth, PostgREST, Storage y Realtime en Docker, con todas las migraciones del
+      # repositorio. Las claves son las de demostración de la CLI; las pruebas se
+      # niegan a correr contra una URL que no sea local (e2e/support/supabase.ts).
+      - name: Supabase local
+        run: npm run e2e:supabase
+
+      - name: Navegador de Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Pruebas E2E
+        run: npm run test:e2e
+
+      - name: Informe de Playwright (solo si falla)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

@@ -845,6 +845,64 @@ Verificación hecha después del despliegue, sin tocar cuentas reales:
 | `POST` a `request-password-reset` con un usuario inexistente y con `*` | 200 `{"ok":true}` en ambos casos |
 | Tokens creados en `password_reset_tokens` por esas pruebas | 0 |
 
+## 10.15 Pruebas de extremo a extremo y valores por defecto en las actualizaciones (11/12/2026)
+
+### Pruebas de extremo a extremo
+
+`e2e/` contiene pruebas de Playwright que abren la app compilada en Chromium y la usan como una persona, contra un
+Supabase **local** en Docker con todas las migraciones del repositorio (Auth, PostgREST, RLS, Storage y Realtime reales).
+Corren en el CI (job «Extremo a extremo») y en local:
+
+```bash
+npm run e2e:supabase
+```
+
+```bash
+npm run test:e2e
+```
+
+```bash
+npm run e2e:supabase:stop
+```
+
+| Pieza | Qué hace |
+|---|---|
+| `e2e/support/supabase.ts` | Lee la URL y las claves de `supabase status` (las de demostración de la CLI, iguales en todas las instalaciones). **Se niega a correr si la URL no es de esta máquina**: las pruebas crean y borran datos. Fija la CLI en `supabase@3.4.0` |
+| `e2e/global-setup.ts` y `e2e/support/seed.ts` | Antes de cada corrida borran y recrean dos empresas de prueba, tres cuentas (admin, técnico y el admin de la otra empresa), cliente, máquina, repuesto y una orden pendiente. La contraseña se genera al azar en cada corrida |
+| `e2e/support/test.ts` | Cada prueba falla si la página lanza una excepción, escribe un `console.error`, recibe un 4xx/5xx de la API o de Storage, o intenta hablar con un Supabase en la nube (esa petición se aborta) |
+| `e2e/playwright.config.ts` | Compila la app con la URL local en `dist-e2e/` (no pisa `dist/`) y la sirve con `vite preview`. Un solo worker y sin reintentos, para que un fallo intermitente se vea |
+
+Recorridos cubiertos:
+
+- **Entrada:** la clave equivocada muestra el error; el admin entra y ve su empresa; el técnico no puede abrir la gestión del equipo.
+- **Navegación:** todas las pestañas del admin y los enlaces directos a orden, cliente, máquina y repuesto abiertos en una pestaña nueva. Este último caso fue el del fallo de las listas vacías (§2.1 de la revisión), y la prueba lo detecta si se quita `useEnsureEquipment`.
+- **Aislamiento:** el admin de otra empresa no ve los clientes de esta, ni por la lista ni por enlace directo.
+- **Inventario:** el admin registra dos repuestos en la orden y el stock baja de 10 a 8 con su movimiento.
+- **Cierre de orden:** el técnico inicia la orden, sube fotos de antes y después al bucket privado, agrega el procedimiento, las observaciones, el aprobador y las dos firmas, y la cierra. La prueba comprueba en la base el estado, los datos de cierre, que las fotos existen en Storage y que la orden conserva su máquina.
+
+Si una imagen de Docker Hub responde 429 (límite de descargas), basta esperar y repetir `npm run e2e:supabase`.
+
+### Valores por defecto de Zod en las actualizaciones parciales (corregido)
+
+En Zod 4 (en el proyecto desde el 21/08/2026), `schema.partial()` sigue aplicando los `.default()`. `updateValidated` lo
+usaba, así que cada actualización enviaba también los campos que faltaban con su valor por defecto:
+
+| Acción | Lo que se escribía además |
+|---|---|
+| Iniciar una orden | `equipment_ids: []`, `observations: ""`, `procedures: []`: la orden perdía sus máquinas |
+| Subir una foto a una orden en curso | `status: "Pendiente"`: la orden volvía a pendiente |
+| Cambiar el estado de una máquina | `client_id: ""`, `brand: ""`, `gas_type`: se desvinculaba del cliente |
+| Editar un usuario | `email: ""`: podía perder su correo de recuperación |
+| Marcar una tarea como hecha | `important: false` y los avisos de recordatorio: perdía la marca de importante |
+
+En producción hay un caso con esa firma: la orden #2 de Hoteles Caribe volvió de «En Progreso» a «Pendiente» el
+05/10/2026 (tabla `seguimientos`). Las demás órdenes son casi todas de demostración.
+
+Corrección: `parsePartialUpdate` (`src/utils/partialUpdate.ts`) valida con el esquema y devuelve solo las claves que llegaron.
+La usan `updateValidated` y `Tasks`. Los valores por defecto quedan solo para crear (`addValidated`). Pruebas:
+`src/utils/partialUpdate.test.ts` (fallan 7 de 8 con el comportamiento anterior) y el cierre de orden de las E2E (falla
+sin la corrección). Llega a producción con el siguiente despliegue del frontend.
+
 ## 11. Diferencias conocidas entre el repositorio y la base de producción (18/11/2026)
 
 `supabase_migrations.schema_migrations` no es una fuente fiable del esquema real: varias migraciones
