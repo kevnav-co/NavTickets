@@ -903,6 +903,49 @@ La usan `updateValidated` y `Tasks`. Los valores por defecto quedan solo para cr
 `src/utils/partialUpdate.test.ts` (fallan 7 de 8 con el comportamiento anterior) y el cierre de orden de las E2E (falla
 sin la corrección). Llega a producción con el siguiente despliegue del frontend.
 
+## 10.16 Recarga sin conexión y caché entre usuarios (12/12/2026)
+
+### Recargar sin conexión mostraba la pantalla de entrada (corregido)
+
+Con la sesión abierta, si el técnico recargaba la app sin cobertura, veía el formulario de entrada de 5 a 8 segundos y
+luego entraba solo. Parecía que se le había cerrado la sesión. Medido con la prueba E2E: formulario visible a 1, 2, 3 y 5
+segundos de la recarga; Inicio a los 8.
+
+| Causa | Detalle |
+|---|---|
+| `loading` no volvía a `true` | `useUserProfile` (`src/context/AuthContext.tsx`) arranca sin sesión y pone `loading = false`. Cuando aparece la sesión empieza a pedir el perfil, pero no marcaba la carga. Sin perfil y sin carga, `App` pinta el login |
+| Reintentos de `postgrest-js` | La petición del perfil sin red se reintenta 3 veces (1 s, 2 s y 4 s) antes de fallar y caer a la copia local del perfil |
+
+Corrección en `useUserProfile`:
+
+- Mientras no termina la primera carga del perfil de esa sesión, devuelve `loading = true` (calculado en el render, porque el primer render con sesión ocurre antes de que corra el efecto). Un `refreshProfile` posterior no vuelve a mostrar "cargando", para no desmontar la app.
+- Si `navigator.onLine` es `false`, usa la copia local del perfil de inmediato, sin esperar a que la petición falle.
+- Si el perfil salió de la copia local, al volver la conexión (evento `online`) se pide el real, por si cambió el rol o la empresa.
+
+Prueba: `e2e/tests/offline-session.e2e.ts` (recarga sin conexión: Inicio en menos de 3 segundos sin que el formulario
+llegue a pintarse, y al volver la red se pide el perfil). Falla sin la corrección.
+
+Efecto sobre las pruebas: el formulario de entrada ahora se oculta en cuanto empieza a cargar el perfil, así que el
+helper `login()` de `e2e/support/test.ts` espera a que aparezca el menú («Salir») y no solo a que desaparezca el
+formulario. Sin eso, navegar justo después de entrar podía perderse.
+
+### Calendario de Inicio: error al salir rápido (corregido)
+
+`GlobalCalendar` centra el día actual con un `setTimeout` de 200 ms. Si el usuario salía de Inicio antes, el
+temporizador leía `scrollWidth` de un nodo que ya no existía y lanzaba una excepción. Ahora el temporizador se cancela
+al desmontar y comprueba el nodo. Lo detectaron las pruebas E2E de forma intermitente.
+
+### La caché sin conexión de un usuario la ve el siguiente (pendiente del PR #24)
+
+Comprobado con una prueba E2E determinista (12/12/2026): en el mismo navegador, el admin de la empresa A abre Máquinas y
+sale; entra el admin de la empresa B, se queda sin conexión y abre Máquinas: **ve las máquinas de A**. Cerrar sesión no
+borra la caché de IndexedDB (`NavTicketOffline`), que es una sola para todo el navegador. Hasta ahora solo se evitaba por
+casualidad, cuando el Inicio de B alcanzaba a pedir las máquinas con conexión y su respuesta reemplazaba la caché.
+
+Afecta a dispositivos compartidos (una tableta del taller usada por varios técnicos) y a la vista previa del
+super_admin. El PR #24 (`fix/cache-por-empresa`) separa la caché por usuario y empresa; con él la prueba pasa (6 de 6
+corridas) y sin él falla siempre. La prueba queda lista para sumarse a ese PR.
+
 ## 11. Diferencias conocidas entre el repositorio y la base de producción (18/11/2026)
 
 `supabase_migrations.schema_migrations` no es una fuente fiable del esquema real: varias migraciones

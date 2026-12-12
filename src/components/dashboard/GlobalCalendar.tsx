@@ -175,8 +175,11 @@ const GlobalCalendar: React.FC = () => {
       const today = new Date(); today.setHours(0, 0, 0, 0);
       const dayIndex = weekDays.findIndex(d => d.toDateString() === today.toDateString());
       if (dayIndex !== -1) {
-        setTimeout(() => {
-          const container = scrollContainerRef.current as HTMLDivElement;
+        // Si el usuario sale del inicio antes de los 200 ms, el calendario ya no
+        // existe: se cancela el temporizador y, por si acaso, se comprueba el nodo.
+        const timer = setTimeout(() => {
+          const container = scrollContainerRef.current;
+          if (!container) return;
           const timeColWidth = 60;
           const contentWidth = container.scrollWidth - timeColWidth;
           if (contentWidth <= container.clientWidth) return;
@@ -190,6 +193,7 @@ const GlobalCalendar: React.FC = () => {
           const scrollLeft = dayStartPos + (dayWidth / 2) - (container.clientWidth / 2);
           container.scrollTo({ left: scrollLeft, behavior: 'smooth' });
         }, 200);
+        return () => clearTimeout(timer);
       }
     }
   }, [currentWeekStart, weeklyLayout, weekDays]);

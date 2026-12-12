@@ -2,7 +2,7 @@
 //
 // El login usa el formato {username}@navas.com (compatible con usuarios existentes).
 
-import React, { createContext, useContext, useEffect, useCallback, useState } from 'react';
+import React, { createContext, useContext, useEffect, useCallback, useRef, useState } from 'react';
 import { supabase, isSupabaseConfigured } from '../services/supabase';
 import { readCachedProfile, writeCachedProfile, clearCachedProfile } from '../services/profileCache';
 import { EMAIL_DOMAIN } from '../config';
@@ -60,15 +60,48 @@ function useUserProfile(authUserId: string | null, profileVersion: number): { pr
   const [profile, setProfile] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
+  // Usuario cuya primera carga del perfil ya terminó (bien o mal) y si el perfil
+  // salió de la copia local. Con eso se distingue la primera carga, que debe
+  // mostrar "cargando", de un refreshProfile, que no debe desmontar la app, y se
+  // sabe cuándo volver a pedir el perfil.
+  const [settledFor, setSettledFor] = useState<string | null>(null);
+  const fromCache = useRef(false);
+  const [onlineTick, setOnlineTick] = useState(0);
+
+  // Si el perfil vino de la copia local, al volver la conexión se pide el real
+  // (rol, empresa suspendida, etc.).
+  useEffect(() => {
+    const onOnline = () => {
+      if (fromCache.current) setOnlineTick(t => t + 1);
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, []);
 
   useEffect(() => {
     if (!authUserId || !isSupabaseConfigured()) {
+      setSettledFor(null);
+      fromCache.current = false;
       setProfile(null);
       setLoading(false);
       return;
     }
 
     let cancelled = false;
+
+    // Sin conexión no se espera a que la petición falle: el cliente de Supabase la
+    // reintenta unos 7 segundos y, mientras, el técnico veía la pantalla de entrada.
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const cached = readCachedProfile(authUserId);
+      if (cached) {
+        setSettledFor(authUserId);
+        fromCache.current = true;
+        setProfile(cached);
+        setError(null);
+        setLoading(false);
+        return;
+      }
+    }
 
     // Sin cobertura la petición del perfil falla y, sin perfil, la aplicación
     // mostraba el formulario de entrada aunque la sesión siguiera viva. Se recurre
@@ -79,6 +112,7 @@ function useUserProfile(authUserId: string | null, profileVersion: number): { pr
       const cached = readCachedProfile(authUserId);
       if (cached) {
         console.warn('[Auth] Perfil restaurado de la copia local:', reason.message);
+        fromCache.current = true;
         setProfile(cached);
         setError(null);
       } else {
@@ -98,6 +132,7 @@ function useUserProfile(authUserId: string | null, profileVersion: number): { pr
         if (!cancelled) {
           if (dbError?.code === 'PGRST116' || (!dbError && !data)) {
             clearCachedProfile();
+            fromCache.current = false;
             setError(new Error('Perfil no encontrado'));
             setProfile(null);
           } else if (dbError) {
@@ -115,6 +150,7 @@ function useUserProfile(authUserId: string | null, profileVersion: number): { pr
               }
             }
             if (mapped) writeCachedProfile(authUserId, mapped);
+            fromCache.current = false;
             setProfile(mapped);
             setError(null);
           }
@@ -123,6 +159,7 @@ function useUserProfile(authUserId: string | null, profileVersion: number): { pr
         if (!cancelled) fallbackToCache(err instanceof Error ? err : new Error(String(err)));
       } finally {
         if (!cancelled) {
+          setSettledFor(authUserId);
           setLoading(false);
         }
       }
@@ -133,9 +170,14 @@ function useUserProfile(authUserId: string | null, profileVersion: number): { pr
     return () => {
       cancelled = true;
     };
-  }, [authUserId, profileVersion]);
+  }, [authUserId, profileVersion, onlineTick]);
 
-  return { profile, loading, error };
+  // Mientras llega el perfil de un usuario nuevo la app debe mostrar "cargando",
+  // no la pantalla de entrada: sin perfil y sin carga, App pinta el login. Se
+  // calcula aquí y no con setLoading en el efecto porque el primer render con la
+  // sesión ya ocurre antes de que el efecto corra.
+  const pending = authUserId !== null && isSupabaseConfigured() && settledFor !== authUserId;
+  return { profile, loading: loading || pending, error };
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
